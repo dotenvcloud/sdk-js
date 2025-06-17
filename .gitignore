@@ -1,0 +1,18 @@
+# Dependencies
+node_modules/
+
+# Build
+dist/
+build/
+coverage/
+
+# Testing
+.jest/
+
+# IDE
+.idea/
+.vscode/
+
+# Environment
+.env
+.env.*
