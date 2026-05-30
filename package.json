@@ -50,10 +50,10 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/lostlink/dotenv-sdk-js.git"
+    "url": "git+https://github.com/dotenvcloud/sdk-js.git"
   },
   "bugs": {
-    "url": "https://github.com/lostlink/dotenv-sdk-js/issues"
+    "url": "https://github.com/dotenvcloud/sdk-js/issues"
   },
-  "homepage": "https://github.com/lostlink/dotenv-sdk-js#readme"
+  "homepage": "https://github.com/dotenvcloud/sdk-js#readme"
 }
