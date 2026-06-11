@@ -39,7 +39,17 @@ export class Client {
   }
 
   async request<T = unknown>(method: string, url: string, body?: unknown): Promise<T> {
-    const response = await this.http.request({ method, url, data: body });
+    let response;
+    try {
+      response = await this.http.request({ method, url, data: body });
+    } catch (cause) {
+      // validateStatus never rejects on HTTP errors, so anything thrown here is
+      // a network-level failure (DNS, timeout, refused). Wrap it so callers can
+      // uniformly `catch (e instanceof ApiError)`.
+      const message = cause instanceof Error ? cause.message : "network request failed";
+      throw new ApiError("request_failed", message, 0);
+    }
+
     const data = response.data as { error?: string; message?: string; details?: Record<string, unknown> } & T;
 
     if (response.status >= 400) {

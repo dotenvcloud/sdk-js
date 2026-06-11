@@ -15,9 +15,14 @@ export class ApiError extends Error {
 }
 
 export const ErrorCodes = {
+  CLIENT_MANAGED_ENCRYPTION: "client_managed_encryption",
+  INVALID_PARAMETER_COMBINATION: "invalid_parameter_combination",
+  NO_ACTIVE_ENCRYPTION_KEY: "no_active_encryption_key",
   KEY_PROOF_MISMATCH: "key_proof_mismatch",
   KEY_PROOF_REQUIRED: "key_proof_required",
   KEY_VERSION_CONFLICT: "key_version_conflict",
   CONTENT_REQUIRED_FOR_OLD_KEY: "content_required_for_old_key",
+  VERSION_PROTECTED: "version_protected",
   NOT_FOUND: "not_found",
+  REQUEST_FAILED: "request_failed",
 } as const;

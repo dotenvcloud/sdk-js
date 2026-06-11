@@ -15,7 +15,7 @@ const EXPECTED_DATA_KEY = "63b130/bcmRACdUDPor1auEY8TlSGiqtxAJOatrrznw=";
 
 function toBase64(bytes: Uint8Array): string {
   let bin = "";
-  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i] ?? 0);
   return Buffer.from(bin, "binary").toString("base64");
 }
 
