@@ -1,0 +1,139 @@
+/**
+ * Platform crypto contract (mirrors apps/web encryptionUtils.js / EncryptionService,
+ * packages/sdk-go encryption.go). Works in browsers and Node 18+ via WebCrypto
+ * (globalThis.crypto.subtle). A key is a RAW string; wire format is
+ * base64(IV[12] + ciphertext + tag[16]).
+ *
+ * Two PBKDF2-HMAC-SHA256 derivations (must match the other SDKs byte-for-byte):
+ *  - data key:  over the RAW key (UTF-8) -> 32-byte AES key.
+ *  - key proof: over padKey(key) -> verifier for client-managed keys.
+ */
+
+export const KEY_PROOF_ITERATIONS = 600000;
+
+const webCrypto = (): Crypto => {
+  const c = (globalThis as { crypto?: Crypto }).crypto;
+  if (!c || !c.subtle) {
+    throw new Error("WebCrypto (crypto.subtle) is not available in this environment");
+  }
+  return c;
+};
+
+const subtle = (): SubtleCrypto => webCrypto().subtle;
+
+/** Normalize an iteration count: zero/negative/undefined falls back to the default. */
+function normalizeIterations(iterations: number): number {
+  return iterations > 0 ? iterations : KEY_PROOF_ITERATIONS;
+}
+
+// atob/btoa are global in browsers AND Node 18+ (the package's minimum engine),
+// so no Buffer fallback is needed — keeps the module truly universal.
+function base64ToBytes(b64: string): Uint8Array<ArrayBuffer> {
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let bin = "";
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i] ?? 0);
+  return btoa(bin);
+}
+
+/** key.padEnd(32, "0").slice(0, 32) — the padKey contract (char-based, ASCII keys). */
+function padKey(key: string): Uint8Array<ArrayBuffer> {
+  return new TextEncoder().encode(key.padEnd(32, "0").slice(0, 32));
+}
+
+async function pbkdf2(passwordBytes: Uint8Array<ArrayBuffer>, salt: Uint8Array<ArrayBuffer>, iterations: number): Promise<Uint8Array<ArrayBuffer>> {
+  const baseKey = await subtle().importKey("raw", passwordBytes, "PBKDF2", false, ["deriveBits"]);
+  const bits = await subtle().deriveBits(
+    { name: "PBKDF2", salt, iterations: normalizeIterations(iterations), hash: "SHA-256" },
+    baseKey,
+    256,
+  );
+  return new Uint8Array(bits);
+}
+
+/** Base64 PBKDF2 proof over the padded key. */
+export async function deriveKeyProof(key: string, saltB64: string, iterations: number): Promise<string> {
+  const proof = await pbkdf2(padKey(key), base64ToBytes(saltB64), normalizeIterations(iterations));
+  return bytesToBase64(proof);
+}
+
+/** Constant-time-ish check that a key matches a stored proof. */
+export async function verifyKeyProof(
+  key: string,
+  saltB64: string,
+  iterations: number,
+  expectedProofB64: string,
+): Promise<boolean> {
+  const got = await deriveKeyProof(key, saltB64, iterations);
+  if (got.length !== expectedProofB64.length) return false;
+  let diff = 0;
+  for (let i = 0; i < got.length; i++) diff |= got.charCodeAt(i) ^ expectedProofB64.charCodeAt(i);
+  return diff === 0;
+}
+
+/** Derive the raw 32-byte AES-256 data key from the RAW key (UTF-8). */
+export async function deriveDataKey(key: string, saltB64: string, iterations: number): Promise<Uint8Array<ArrayBuffer>> {
+  if (key === "") throw new Error("Encryption key must not be empty");
+  return pbkdf2(new TextEncoder().encode(key), base64ToBytes(saltB64), normalizeIterations(iterations));
+}
+
+/** AES-256-GCM encrypt with raw 32-byte key bytes. */
+export async function encryptWithDataKey(data: string, keyBytes: Uint8Array): Promise<string> {
+  if (keyBytes.length !== 32) throw new Error("Data key must be 32 bytes");
+  const iv = webCrypto().getRandomValues(new Uint8Array(12));
+  const key = await subtle().importKey("raw", toBufferSource(keyBytes), { name: "AES-GCM" }, false, ["encrypt"]);
+  const ct = new Uint8Array(
+    await subtle().encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(data)),
+  );
+  const combined = new Uint8Array(iv.length + ct.length);
+  combined.set(iv, 0);
+  combined.set(ct, iv.length);
+  return bytesToBase64(combined);
+}
+
+/** AES-256-GCM decrypt with raw 32-byte key bytes. */
+export async function decryptWithDataKey(encryptedData: string, keyBytes: Uint8Array): Promise<string> {
+  if (keyBytes.length !== 32) throw new Error("Data key must be 32 bytes");
+  const data = base64ToBytes(encryptedData);
+  if (data.length < 12 + 16) throw new Error("Invalid encrypted data format");
+  // slice (not subarray): fresh ArrayBuffer-backed copies satisfy WebCrypto's
+  // BufferSource types under TS 5.9's ArrayBuffer/SharedArrayBuffer split.
+  const iv = data.slice(0, 12);
+  const ct = data.slice(12);
+  const key = await subtle().importKey("raw", toBufferSource(keyBytes), { name: "AES-GCM" }, false, ["decrypt"]);
+  const plain = await subtle().decrypt({ name: "AES-GCM", iv }, key, ct);
+  return new TextDecoder().decode(plain);
+}
+
+/** Copy arbitrary Uint8Array views into a fresh ArrayBuffer-backed array. */
+function toBufferSource(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
+  const out = new Uint8Array(bytes.length);
+  out.set(bytes);
+  return out;
+}
+
+/** AES-256-GCM encrypt with a project key string (padded to 32 bytes). */
+export async function encryptWithProjectKey(data: string, key: string): Promise<string> {
+  if (key === "") throw new Error("Project key must not be empty");
+  return encryptWithDataKey(data, padKey32(key));
+}
+
+/** AES-256-GCM decrypt with a project key string (padded to 32 bytes). */
+export async function decryptWithProjectKey(encryptedData: string, key: string): Promise<string> {
+  if (key === "") throw new Error("Project key must not be empty");
+  return decryptWithDataKey(encryptedData, padKey32(key));
+}
+
+/** Project-key padding returns exactly 32 raw bytes for AES-256. */
+function padKey32(key: string): Uint8Array {
+  const bytes = padKey(key);
+  if (bytes.length === 32) return bytes;
+  const out = new Uint8Array(32);
+  out.set(bytes.subarray(0, 32));
+  return out;
+}
