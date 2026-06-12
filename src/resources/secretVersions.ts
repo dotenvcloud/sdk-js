@@ -7,11 +7,48 @@ export interface VersionListOptions {
   perPage?: number;
 }
 
+/** Metadata of a single backup version (no content). */
+export interface SecretVersionAttributes {
+  action: string;
+  size_bytes: number;
+  is_client_encrypted: boolean;
+  encryption_key_version: string | null;
+  key_version?: string | null;
+  created_at: string | null;
+  created_by?: { id: number; name: string } | null;
+  metadata?: Record<string, unknown> | null;
+  /**
+   * True when this version is outside the organization plan's retention window.
+   * Its metadata is still listed, but fetching content or restoring it returns
+   * a `version_locked` ApiError until the plan is upgraded. Older servers omit
+   * the field (treat as false).
+   */
+  locked?: boolean;
+  locked_reason?: string | null;
+}
+
+export interface SecretVersionResource {
+  type: "secret-versions";
+  id: string;
+  attributes: SecretVersionAttributes;
+}
+
+/** A single version with its encrypted content and key descriptor (never plaintext). */
+export interface SecretVersionContentResource {
+  type: "secret-versions";
+  id: string;
+  attributes: SecretVersionAttributes;
+  /** Client-layer ciphertext, or null for a delete snapshot of an empty level. */
+  content: string | null;
+  /** Encryption-key descriptor; never carries client-managed key material. */
+  key?: Record<string, unknown> | null;
+}
+
 /** Secret backup/version history. */
 export class SecretVersions {
   constructor(private readonly client: Client) {}
 
-  list(project: string, opts: VersionListOptions = {}): Promise<{ data: unknown[]; meta: unknown }> {
+  list(project: string, opts: VersionListOptions = {}): Promise<{ data: SecretVersionResource[]; meta: unknown }> {
     return this.client.request("POST", `/api/v1/${this.client.organization}/secrets/versions`, {
       project,
       target: opts.target,
@@ -21,7 +58,7 @@ export class SecretVersions {
     });
   }
 
-  get(versionId: number | string): Promise<{ data: unknown }> {
+  get(versionId: number | string): Promise<{ data: SecretVersionContentResource }> {
     return this.client.request("GET", `/api/v1/${this.client.organization}/secrets/versions/${versionId}`);
   }
 

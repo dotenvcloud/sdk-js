@@ -23,6 +23,8 @@ export const ErrorCodes = {
   KEY_VERSION_CONFLICT: "key_version_conflict",
   CONTENT_REQUIRED_FOR_OLD_KEY: "content_required_for_old_key",
   VERSION_PROTECTED: "version_protected",
+  /** Version is outside the organization plan's history retention window. */
+  VERSION_LOCKED: "version_locked",
   NOT_FOUND: "not_found",
   REQUEST_FAILED: "request_failed",
 } as const;
