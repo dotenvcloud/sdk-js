@@ -62,9 +62,9 @@ export class SecretVersions {
     return this.client.request("GET", `/api/v1/${this.client.organization}/secrets/versions/${versionId}`);
   }
 
-  /** For client-managed old-key versions, pass content + keyProof. */
-  restore(versionId: number | string, content?: string, keyProof?: string): Promise<{ data: unknown }> {
-    const body = content != null ? { content, key_proof: keyProof } : undefined;
+  /** For client-managed old-key versions, pass content + both key proofs (see deriveKeyProofs). */
+  restore(versionId: number | string, content?: string, keyProof?: string, keyProofV2?: string): Promise<{ data: unknown }> {
+    const body = content != null ? { content, key_proof: keyProof, key_proof_v2: keyProofV2 } : undefined;
     return this.client.request("POST", `/api/v1/${this.client.organization}/secrets/versions/${versionId}/restore`, body);
   }
 

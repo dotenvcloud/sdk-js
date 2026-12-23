@@ -4,9 +4,9 @@
  * (globalThis.crypto.subtle). A key is a RAW string; wire format is
  * base64(IV[12] + ciphertext + tag[16]).
  *
- * Two PBKDF2-HMAC-SHA256 derivations (must match the other SDKs byte-for-byte):
- *  - data key:  over the RAW key (UTF-8) -> 32-byte AES key.
- *  - key proof: over padKey(key) -> verifier for client-managed keys.
+ * Must match the other SDKs byte-for-byte (tests/fixtures/key-proof-v2-vectors.json):
+ *  - data key:  PBKDF2-HMAC-SHA256 over the RAW key (UTF-8) -> 32-byte AES key.
+ *  - key proof: "v2:" + base64(HMAC-SHA256(dataKey, "dotenv:key-proof:v2")).
  */
 
 export const KEY_PROOF_ITERATIONS = 600000;
@@ -56,20 +56,46 @@ async function pbkdf2(passwordBytes: Uint8Array<ArrayBuffer>, salt: Uint8Array<A
   return new Uint8Array(bits);
 }
 
-/** Base64 PBKDF2 proof over the padded key. */
+const KEY_PROOF_PREFIX = "v2:";
+
+/** Both proof formats sent on writes: legacy verifies keys created before v2. */
+export interface KeyProofs {
+  legacy: string;
+  v2: string;
+}
+
+/** v2 key proof, one-way over the data key. */
 export async function deriveKeyProof(key: string, saltB64: string, iterations: number): Promise<string> {
+  const dataKey = await deriveDataKey(key, saltB64, iterations);
+  const hmacKey = await subtle().importKey("raw", dataKey, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const mac = await subtle().sign("HMAC", hmacKey, new TextEncoder().encode("dotenv:key-proof:v2"));
+  return KEY_PROOF_PREFIX + bytesToBase64(new Uint8Array(mac));
+}
+
+/** Pre-v2 proof format, still accepted for keys created before v2. */
+export async function deriveLegacyKeyProof(key: string, saltB64: string, iterations: number): Promise<string> {
   const proof = await pbkdf2(padKey(key), base64ToBytes(saltB64), normalizeIterations(iterations));
   return bytesToBase64(proof);
 }
 
-/** Constant-time-ish check that a key matches a stored proof. */
+/** Both proof formats for a write. */
+export async function deriveKeyProofs(key: string, saltB64: string, iterations: number): Promise<KeyProofs> {
+  const [legacy, v2] = await Promise.all([
+    deriveLegacyKeyProof(key, saltB64, iterations),
+    deriveKeyProof(key, saltB64, iterations),
+  ]);
+  return { legacy, v2 };
+}
+
+/** Constant-time-ish check that a key matches a stored proof in either format. */
 export async function verifyKeyProof(
   key: string,
   saltB64: string,
   iterations: number,
   expectedProofB64: string,
 ): Promise<boolean> {
-  const got = await deriveKeyProof(key, saltB64, iterations);
+  const derive = expectedProofB64.startsWith(KEY_PROOF_PREFIX) ? deriveKeyProof : deriveLegacyKeyProof;
+  const got = await derive(key, saltB64, iterations);
   if (got.length !== expectedProofB64.length) return false;
   let diff = 0;
   for (let i = 0; i < got.length; i++) diff |= got.charCodeAt(i) ^ expectedProofB64.charCodeAt(i);

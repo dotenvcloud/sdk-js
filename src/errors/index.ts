@@ -20,6 +20,7 @@ export const ErrorCodes = {
   NO_ACTIVE_ENCRYPTION_KEY: "no_active_encryption_key",
   KEY_PROOF_MISMATCH: "key_proof_mismatch",
   KEY_PROOF_REQUIRED: "key_proof_required",
+  KEY_PROOF_CLIENT_OUTDATED: "key_proof_client_outdated",
   KEY_VERSION_CONFLICT: "key_version_conflict",
   CONTENT_REQUIRED_FOR_OLD_KEY: "content_required_for_old_key",
   VERSION_PROTECTED: "version_protected",
