@@ -1,5 +1,5 @@
 import {
-  deriveKeyProof,
+  deriveLegacyKeyProof,
   deriveDataKey,
   verifyKeyProof,
   encryptWithProjectKey,
@@ -20,8 +20,8 @@ function toBase64(bytes: Uint8Array): string {
 }
 
 describe("encryption cross-language vectors", () => {
-  test("deriveKeyProof matches the vector", async () => {
-    expect(await deriveKeyProof(KEY, SALT, 600000)).toBe(EXPECTED_PROOF);
+  test("deriveLegacyKeyProof matches the pre-v2 vector", async () => {
+    expect(await deriveLegacyKeyProof(KEY, SALT, 600000)).toBe(EXPECTED_PROOF);
   });
 
   test("deriveDataKey matches the vector", async () => {

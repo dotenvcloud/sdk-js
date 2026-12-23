@@ -4,6 +4,7 @@ export interface StoreOptions {
   target?: string;
   environment?: string;
   keyProof?: string;
+  keyProofV2?: string;
   noBackup?: boolean;
 }
 
@@ -18,6 +19,7 @@ export class Secrets {
       environment: opts.environment,
       content,
       key_proof: opts.keyProof,
+      key_proof_v2: opts.keyProofV2,
       no_backup: opts.noBackup || undefined,
     });
   }

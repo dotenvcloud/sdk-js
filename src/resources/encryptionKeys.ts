@@ -26,10 +26,11 @@ export class EncryptionKeys {
     return this.client.request("POST", `/api/v1/${this.client.organization}/${project}/secrets/re-encrypt-history/pending`, { limit });
   }
 
-  submitReencrypted(project: string, versions: ReencryptedVersion[], keyProof: string): Promise<{ data: { updated: number; remaining: number } }> {
+  submitReencrypted(project: string, versions: ReencryptedVersion[], keyProof: string, keyProofV2?: string): Promise<{ data: { updated: number; remaining: number } }> {
     return this.client.request("POST", `/api/v1/${this.client.organization}/${project}/secrets/re-encrypt-history`, {
       versions,
       key_proof: keyProof,
+      key_proof_v2: keyProofV2,
     });
   }
 }
