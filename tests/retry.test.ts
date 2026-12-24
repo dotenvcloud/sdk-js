@@ -64,15 +64,54 @@ describe("Client retries", () => {
     expect(calls()).toBe(2);
   });
 
-  it("gives up after two retries", async () => {
-    const { client, calls } = clientWithReplies({ status: 502 }, { status: 503 }, { status: 504 }, { status: 200 });
+  it("gives up after three retries", async () => {
+    const { client, calls } = clientWithReplies(
+      { status: 500 },
+      { status: 502 },
+      { status: 503 },
+      { status: 504 },
+      { status: 200 },
+    );
 
     const result = client.request("GET", "/x");
     const settled = expect(result).rejects.toMatchObject({ status: 504 });
     await jest.advanceTimersByTimeAsync(60_000);
 
     await settled;
-    expect(calls()).toBe(3);
+    expect(calls()).toBe(4);
+  });
+
+  it.each(["HEAD", "OPTIONS", "PUT", "DELETE"])("retries a %s after a 500", async (method) => {
+    const { client, calls } = clientWithReplies({ status: 500 }, { status: 200, data: { ok: true } });
+
+    const result = client.request(method, "/x");
+    await jest.advanceTimersByTimeAsync(10_000);
+
+    await expect(result).resolves.toEqual({ ok: true });
+    expect(calls()).toBe(2);
+  });
+
+  it.each([
+    ["PATCH", 503],
+    ["POST", 500],
+    ["GET", 501],
+  ])("does not retry a %s after a %i", async (method, status) => {
+    const { client, calls } = clientWithReplies({ status }, { status: 200 });
+
+    await expect(client.request(method, "/x", {})).rejects.toMatchObject({ status });
+    expect(calls()).toBe(1);
+  });
+
+  it("waits at least a second before the first retry", async () => {
+    const { client, calls } = clientWithReplies({ status: 503 }, { status: 200, data: { ok: true } });
+
+    const result = client.request("GET", "/x");
+    await jest.advanceTimersByTimeAsync(990);
+    expect(calls()).toBe(1);
+    await jest.advanceTimersByTimeAsync(300);
+
+    await expect(result).resolves.toEqual({ ok: true });
+    expect(calls()).toBe(2);
   });
 
   it("retries a GET after a network error but not a POST", async () => {
