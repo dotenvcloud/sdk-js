@@ -69,9 +69,9 @@ export class SecretVersions {
   }
 
   /** Pass force to delete a version the server reports as version_protected. */
-  delete(versionId: number | string, opts: { force?: boolean } = {}): Promise<unknown> {
+  async delete(versionId: number | string, opts: { force?: boolean } = {}): Promise<void> {
     const query = opts.force ? "?force=1" : "";
-    return this.client.request("DELETE", `/api/v1/${this.client.organization}/secrets/versions/${versionId}${query}`);
+    await this.client.request("DELETE", `/api/v1/${this.client.organization}/secrets/versions/${versionId}${query}`);
   }
 
   async purgeHistory(project: string, opts: { target?: string; environment?: string; scope?: "level" | "project" } = {}): Promise<number> {

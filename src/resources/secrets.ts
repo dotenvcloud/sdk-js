@@ -24,8 +24,8 @@ export class Secrets {
     });
   }
 
-  delete(project: string, opts: { target?: string; environment?: string; noBackup?: boolean } = {}): Promise<unknown> {
-    return this.client.request("POST", `/api/v1/${this.client.organization}/secrets/delete`, {
+  async delete(project: string, opts: { target?: string; environment?: string; noBackup?: boolean } = {}): Promise<void> {
+    await this.client.request("POST", `/api/v1/${this.client.organization}/secrets/delete`, {
       project,
       target: opts.target,
       environment: opts.environment,
