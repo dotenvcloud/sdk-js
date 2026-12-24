@@ -80,6 +80,12 @@ try {
 - `request_failed` when the request could not be sent;
 - `invalid_response` when a successful response is not JSON.
 
+Three subclasses of `ApiError` carry extra fields:
+
+- `PlanLimitExceededError` (402 `plan_limit_exceeded`): `resource` and `upgradeUrl`, each set when the server sends it;
+- `PaymentOverdueError` (402 `payment_overdue`): `payUrl`, the link to the overdue invoice;
+- `ForbiddenError` (any 403): `requiredPermission`, the permission the request needs, when the server sends it.
+
 ## Encryption
 
 `encryption` exports the platform's AES-256-GCM helpers, using WebCrypto. Ciphertext is `base64(IV[12] + ciphertext + tag[16])`.

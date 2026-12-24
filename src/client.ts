@@ -1,5 +1,5 @@
 import axios, { AxiosInstance, AxiosResponse } from "axios";
-import { ApiError } from "./errors";
+import { ApiError, errorFromResponse } from "./errors";
 import { Secrets } from "./resources/secrets";
 import { SecretVersions } from "./resources/secretVersions";
 import { EncryptionKeys } from "./resources/encryptionKeys";
@@ -98,15 +98,8 @@ export class Client {
   }
 
   private result<T>(response: AxiosResponse): T {
-    const data = response.data as { error?: string; message?: string; details?: Record<string, unknown> } & T;
-
     if (response.status >= 400) {
-      throw new ApiError(
-        data?.error ?? "api_error",
-        data?.message ?? "API request failed",
-        response.status,
-        data?.details ?? {},
-      );
+      throw errorFromResponse(response.status, response.data);
     }
 
     if (response.status === 204 || response.data === "") {
@@ -117,6 +110,6 @@ export class Client {
       throw new ApiError("invalid_response", "API returned a response that is not JSON", response.status);
     }
 
-    return data as T;
+    return response.data as T;
   }
 }
