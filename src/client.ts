@@ -36,6 +36,7 @@ function retryDelay(attempt: number, retryAfter?: string): number {
 export class Client {
   readonly organization: string;
   readonly http: AxiosInstance;
+  readonly #apiKey: string;
   private readonly maxRetries: number;
 
   readonly secrets: Secrets;
@@ -44,16 +45,20 @@ export class Client {
 
   constructor(options: ClientOptions) {
     this.organization = options.organization;
+    this.#apiKey = options.apiKey;
     this.maxRetries = options.maxRetries ?? 2;
     this.http = axios.create({
       baseURL: (options.baseUrl ?? "https://api.dotenv.cloud").replace(/\/$/, ""),
       headers: {
-        Authorization: `Bearer ${options.apiKey}`,
         Accept: "application/json",
         "X-API-Version": "1",
       },
       timeout: options.timeout ?? 30_000,
       validateStatus: () => true,
+    });
+    this.http.interceptors.request.use((config) => {
+      config.headers.set("Authorization", `Bearer ${this.#apiKey}`);
+      return config;
     });
 
     this.secrets = new Secrets(this);
