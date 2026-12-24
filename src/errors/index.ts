@@ -28,4 +28,5 @@ export const ErrorCodes = {
   VERSION_LOCKED: "version_locked",
   NOT_FOUND: "not_found",
   REQUEST_FAILED: "request_failed",
+  INVALID_RESPONSE: "invalid_response",
 } as const;

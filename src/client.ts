@@ -8,6 +8,8 @@ export interface ClientOptions {
   apiKey: string;
   organization: string;
   baseUrl?: string;
+  /** Request timeout in milliseconds (default 30000). */
+  timeout?: number;
 }
 
 /**
@@ -30,6 +32,7 @@ export class Client {
         Accept: "application/json",
         "X-API-Version": "1",
       },
+      timeout: options.timeout ?? 30_000,
       validateStatus: () => true,
     });
 
@@ -59,6 +62,14 @@ export class Client {
         response.status,
         data?.details ?? {},
       );
+    }
+
+    if (response.status === 204 || response.data === "") {
+      return undefined as T;
+    }
+
+    if (typeof response.data !== "object" || response.data === null) {
+      throw new ApiError("invalid_response", "API returned a response that is not JSON", response.status);
     }
 
     return data as T;
