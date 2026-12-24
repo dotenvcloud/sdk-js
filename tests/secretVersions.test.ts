@@ -39,3 +39,31 @@ describe("secret version locking", () => {
     expect(version?.attributes.locked_reason).toBe("plan_retention");
   });
 });
+
+describe("secret version delete", () => {
+  function recordingClient(): { client: Client; urls: string[] } {
+    const client = new Client({ apiKey: "k", organization: "o" });
+    const urls: string[] = [];
+    jest.spyOn(client.http, "request").mockImplementation(async (config) => {
+      urls.push(`${config.method} ${config.url}`);
+      return { status: 204, data: "", headers: {} } as never;
+    });
+    return { client, urls };
+  }
+
+  it("deletes without force by default", async () => {
+    const { client, urls } = recordingClient();
+
+    await client.secretVersions.delete("7");
+
+    expect(urls).toEqual(["DELETE /api/v1/o/secrets/versions/7"]);
+  });
+
+  it("can force-delete a protected version", async () => {
+    const { client, urls } = recordingClient();
+
+    await client.secretVersions.delete("7", { force: true });
+
+    expect(urls).toEqual(["DELETE /api/v1/o/secrets/versions/7?force=1"]);
+  });
+});

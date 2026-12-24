@@ -68,8 +68,10 @@ export class SecretVersions {
     return this.client.request("POST", `/api/v1/${this.client.organization}/secrets/versions/${versionId}/restore`, body);
   }
 
-  delete(versionId: number | string): Promise<unknown> {
-    return this.client.request("DELETE", `/api/v1/${this.client.organization}/secrets/versions/${versionId}`);
+  /** Pass force to delete a version the server reports as version_protected. */
+  delete(versionId: number | string, opts: { force?: boolean } = {}): Promise<unknown> {
+    const query = opts.force ? "?force=1" : "";
+    return this.client.request("DELETE", `/api/v1/${this.client.organization}/secrets/versions/${versionId}${query}`);
   }
 
   async purgeHistory(project: string, opts: { target?: string; environment?: string; scope?: "level" | "project" } = {}): Promise<number> {
