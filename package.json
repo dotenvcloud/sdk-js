@@ -2,9 +2,22 @@
   "name": "@dotenv/sdk",
   "version": "1.0.0",
   "description": "Official JavaScript/TypeScript SDK for DotEnv",
-  "main": "dist/index.js",
-  "module": "dist/index.esm.js",
-  "types": "dist/index.d.ts",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.mjs",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.mts",
+        "default": "./dist/index.mjs"
+      },
+      "require": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.cjs"
+      }
+    },
+    "./package.json": "./package.json"
+  },
   "files": [
     "dist"
   ],
@@ -41,6 +54,7 @@
     "jest": "^29.0.0",
     "prettier": "^3.0.0",
     "rollup": "^4.0.0",
+    "rollup-plugin-dts": "^6.5.1",
     "ts-jest": "^29.0.0",
     "tslib": "^2.8.1",
     "typescript": "^5.7.0",

@@ -6,7 +6,7 @@ The package is not published to npm yet. Build it from source:
 
 ```bash
 npm ci
-npm run build   # dist/index.js (CommonJS), dist/index.esm.js (ESM), dist/index.d.ts
+npm run build   # dist/index.cjs (CommonJS), dist/index.mjs (ESM), dist/index.d.ts + dist/index.d.mts
 ```
 
 ## Client
