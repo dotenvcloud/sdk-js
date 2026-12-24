@@ -22,7 +22,7 @@ The JavaScript SDK is designed to:
 ## Key Features
 
 ### 1. Environment Support
-- Node.js 14+ support
+- Node.js 22+ support
 - Modern browser support (ES2020+)
 - TypeScript definitions included
 - Tree-shaking friendly
