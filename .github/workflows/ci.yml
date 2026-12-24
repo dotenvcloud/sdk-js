@@ -32,5 +32,11 @@ jobs:
 
       - run: npm run build
 
+      - name: Check package entry points
+        run: node scripts/check-package.mjs
+
+      - name: Check package types
+        run: npx --yes @arethetypeswrong/cli@0.18.6 --pack .
+
       - name: Audit runtime dependencies
         run: npm audit --omit=dev
