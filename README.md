@@ -1,1 +1,110 @@
 # DotEnv JavaScript SDK
+
+TypeScript client for the [DotEnv](https://dotenv.cloud) API, with the platform's client-side encryption helpers. It runs on Node.js 22+ and in browsers that provide WebCrypto.
+
+The package is not published to npm yet. Build it from source:
+
+```bash
+npm ci
+npm run build   # dist/index.js (CommonJS), dist/index.esm.js (ESM), dist/index.d.ts
+```
+
+## Client
+
+```typescript
+import { Client } from "@dotenv/sdk";
+
+const client = new Client({
+  apiKey: process.env.DOTENV_API_KEY!,
+  organization: "01J...", // organization ULID
+  // baseUrl: "https://api.dotenv.cloud",
+  // timeout: 30_000,     // request timeout in ms
+});
+```
+
+Every call returns a promise and rejects with `ApiError` on failure.
+
+## Resources
+
+### `client.secrets`
+
+| Method                                                                                  | Request                             |
+| --------------------------------------------------------------------------------------- | ----------------------------------- |
+| `store(project, content, { target?, environment?, keyProof?, keyProofV2?, noBackup? })` | `POST /api/v1/{org}/secrets/store`  |
+| `delete(project, { target?, environment?, noBackup? })`                                 | `POST /api/v1/{org}/secrets/delete` |
+
+`content` is the level's content as stored. For client-managed projects, encrypt it first (see Encryption) and pass the key proofs.
+
+### `client.secretVersions`
+
+| Method                                                      | Request                                                                    |
+| ----------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `list(project, { target?, environment?, page?, perPage? })` | `POST /api/v1/{org}/secrets/versions`                                      |
+| `get(versionId)`                                            | `GET /api/v1/{org}/secrets/versions/{id}`                                  |
+| `restore(versionId, content?, keyProof?, keyProofV2?)`      | `POST /api/v1/{org}/secrets/versions/{id}/restore`                         |
+| `delete(versionId)`                                         | `DELETE /api/v1/{org}/secrets/versions/{id}`                               |
+| `purgeHistory(project, { target?, environment?, scope? })`  | `POST /api/v1/{org}/secrets/versions/purge`, resolves to the number purged |
+
+Listed versions carry `locked: true` when they are outside the plan's history retention. Fetching or restoring one rejects with `version_locked`.
+
+### `client.encryptionKeys`
+
+| Method                                                        | Request                                                                           |
+| ------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `history(project)`                                            | `GET /api/v1/{org}/{project}/encryption-key/history`                              |
+| `rotate(project, historyPolicy?)`                             | `POST /api/v1/{org}/{project}/encryption-key/rotate` (`"keep"` or `"re_encrypt"`) |
+| `pendingReencrypt(project, limit = 50)`                       | `POST /api/v1/{org}/{project}/secrets/re-encrypt-history/pending`                 |
+| `submitReencrypted(project, versions, keyProof, keyProofV2?)` | `POST /api/v1/{org}/{project}/secrets/re-encrypt-history`                         |
+
+## Errors
+
+```typescript
+import { ApiError, ErrorCodes } from "@dotenv/sdk";
+
+try {
+  await client.secretVersions.get("42");
+} catch (e) {
+  if (e instanceof ApiError && e.code === ErrorCodes.VERSION_LOCKED) {
+    // e.status === 403, e.details holds the server's details
+  }
+}
+```
+
+`ApiError` has `code` (the server's machine code, or `api_error`), `message`, `status` (0 for network failures) and `details`. Besides the server codes, the client raises:
+
+- `request_failed` when the request could not be sent;
+- `invalid_response` when a successful response is not JSON.
+
+## Encryption
+
+`encryption` exports the platform's AES-256-GCM helpers, using WebCrypto. Ciphertext is `base64(IV[12] + ciphertext + tag[16])`.
+
+```typescript
+import { encryption } from "@dotenv/sdk";
+
+const dataKey = await encryption.deriveDataKey(clientKey, saltB64, iterations);
+const ciphertext = await encryption.encryptWithDataKey(content, dataKey);
+const plaintext = await encryption.decryptWithDataKey(ciphertext, dataKey);
+
+const proofs = await encryption.deriveKeyProofs(clientKey, saltB64, iterations);
+await client.secrets.store("my-project", ciphertext, {
+  keyProof: proofs.legacy,
+  keyProofV2: proofs.v2,
+});
+```
+
+The salt and iteration count come from the project's encryption-key descriptor.
+
+## Development
+
+```bash
+npm run lint
+npm test
+npm run build
+```
+
+CI runs these steps and `npm audit --omit=dev` on Node 22, 24 and 26.
+
+## License
+
+MIT
