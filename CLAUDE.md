@@ -1,166 +1,50 @@
 # DotEnv JavaScript/TypeScript SDK - AI Assistant Context
 
-This is the JavaScript/TypeScript SDK for the DotEnv platform, providing easy integration with the DotEnv API for Node.js and browser environments.
-
-## Overview
-
-The JavaScript SDK is designed to:
-- Provide type-safe access to the DotEnv API
-- Support both Node.js and browser environments
-- Handle encryption/decryption transparently
-- Offer both Promise and async/await patterns
-- Include comprehensive error handling
+TypeScript client for the DotEnv API plus the platform's client-side encryption helpers. It speaks the same contract as the Go SDK and the CLI. README.md documents the public API.
 
 ## Tech Stack
 
-- **Language**: TypeScript (compiled to JavaScript)
-- **Target**: ES2020+ with CommonJS and ESM modules
-- **Testing**: Jest with full coverage
-- **Build**: Rollup for optimal bundle sizes
-- **Dependencies**: Minimal (only axios for HTTP)
-
-## Key Features
-
-### 1. Environment Support
-- Node.js 22+ support
-- Modern browser support (ES2020+)
-- TypeScript definitions included
-- Tree-shaking friendly
-
-### 2. Authentication
-```typescript
-const client = new DotEnvClient({
-  apiKey: 'your-api-key',
-  organizationId: 'org-id'
-});
-```
-
-### 3. Secret Management
-```typescript
-// Retrieve secrets
-const secrets = await client.secrets.list('project-id');
-
-// Get specific secret
-const secret = await client.secrets.get('project-id', 'secret-key');
-
-// Create/update secrets
-await client.secrets.set('project-id', 'secret-key', 'value');
-
-// Delete secrets
-await client.secrets.delete('project-id', 'secret-key');
-```
-
-### 4. Encryption
-- Automatic client-side encryption/decryption
-- Support for custom encryption keys
-- Compatible with server-side encryption
-
-## Development Guidelines
-
-### Code Style
-- Use TypeScript for all source code
-- Follow ESLint configuration
-- Use Prettier for formatting
-- Maintain 100% type coverage
-
-### Testing
-- Write tests for all public APIs
-- Use Jest for unit tests
-- Mock HTTP requests
-- Test both Node.js and browser builds
-
-### Error Handling
-```typescript
-try {
-  const secrets = await client.secrets.list('project-id');
-} catch (error) {
-  if (error instanceof DotEnvAuthError) {
-    // Handle auth errors
-  } else if (error instanceof DotEnvNotFoundError) {
-    // Handle not found
-  }
-}
-```
+- TypeScript, built with Rollup to CommonJS (`dist/index.js`), ESM (`dist/index.esm.js`) and typings (`dist/index.d.ts`)
+- HTTP: axios (the only runtime dependency)
+- Crypto: WebCrypto (`globalThis.crypto.subtle`), so it runs in Node.js 22+ and browsers
+- Tests: Jest with ts-jest; lint: ESLint (flat config) with typescript-eslint and Prettier
 
 ## Project Structure
 
 ```
-packages/sdk-js/
-├── src/
-│   ├── index.ts          # Main entry point
-│   ├── client.ts         # DotEnvClient class
-│   ├── resources/        # API resources
-│   │   ├── secrets.ts
-│   │   ├── projects.ts
-│   │   └── organizations.ts
-│   ├── encryption/       # Encryption utilities
-│   ├── errors/          # Custom error classes
-│   └── types/           # TypeScript definitions
-├── tests/               # Test files
-├── dist/               # Built files
-├── package.json
-├── tsconfig.json
-├── rollup.config.js
-└── README.md
+src/
+├── index.ts               # Public exports
+├── client.ts              # Client: axios instance, request(), error mapping
+├── errors/index.ts        # ApiError and ErrorCodes
+├── resources/
+│   ├── secrets.ts         # store, delete
+│   ├── secretVersions.ts  # list, get, restore, delete, purgeHistory
+│   └── encryptionKeys.ts  # history, rotate, pendingReencrypt, submitReencrypted
+└── encryption/index.ts    # PBKDF2 data key, AES-256-GCM, key proofs
+tests/
+└── fixtures/              # Shared cross-SDK vectors (key-proof-v2-vectors.json)
 ```
 
-## API Integration
+## Conventions
 
-The SDK communicates with these endpoints:
-- `GET /api/v1/{project}/secrets`
-- `POST /api/v1/secrets/retrieve`
-- `PUT /api/v1/{project}/secrets/{key}`
-- `DELETE /api/v1/{project}/secrets/{key}`
+- Resources call `client.request(method, path, body)` with paths under `/api/v1/{organization}/...`.
+- `request` throws `ApiError` for every failure: the server's `{ error, message, details }` envelope, `request_failed` for transport errors, `invalid_response` for a 2xx body that is not JSON.
+- Tests mock HTTP by spying on `client.http.request`, or by setting `client.http.defaults.adapter`.
+- Encryption must match the Go SDK, the PHP SDK and the web app byte for byte. Changes to `src/encryption` need the shared vectors in `tests/fixtures` to keep passing.
 
-## Building and Publishing
+## Commands
 
 ```bash
-# Install dependencies
-npm install
-
-# Run tests
+npm ci
+npm run lint
 npm test
-
-# Build for production
 npm run build
-
-# Publish to npm
-npm publish
+npm audit --omit=dev
 ```
 
-## Security Considerations
+CI (`.github/workflows/ci.yml`) runs all of these on Node 22, 24 and 26.
 
-1. **API Keys**: Never expose API keys in browser code
-2. **Encryption**: Use client-side encryption for sensitive data
-3. **CORS**: Configure appropriate CORS headers
-4. **Rate Limiting**: Implement exponential backoff
+## Security
 
-## Browser Usage
-
-```html
-<script src="https://unpkg.com/@dotenv/sdk"></script>
-<script>
-  const client = new DotEnv.Client({
-    apiKey: 'your-api-key'
-  });
-</script>
-```
-
-## Node.js Usage
-
-```javascript
-const { DotEnvClient } = require('@dotenv/sdk');
-// or
-import { DotEnvClient } from '@dotenv/sdk';
-```
-
-## Common Issues
-
-### Issue: TypeScript Types Not Found
-Solution: Ensure `tsconfig.json` includes type declarations
-
-### Issue: Bundle Size Too Large
-Solution: Use tree-shaking and import only needed functions
-
-### Issue: CORS Errors in Browser
-Solution: Configure API server for proper CORS headers
+- Never log or expose the API key or client keys.
+- The server never receives client-managed key material: encrypt before `secrets.store`, and send only key proofs.
