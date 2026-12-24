@@ -19,42 +19,45 @@ const client = new Client({
   organization: "01J...", // organization ULID
   // baseUrl: "https://api.dotenv.cloud",
   // timeout: 30_000,     // request timeout in ms
+  // maxRetries: 2,      // retries for 429, and 502/503/504 or network errors on GET/HEAD
 });
 ```
 
-Every call returns a promise and rejects with `ApiError` on failure.
+Every call returns a promise and rejects with `ApiError` on failure. A 429 is retried for any method, and a 502/503/504 or network error for GET and HEAD only, honouring `Retry-After` up to 30 seconds.
 
 ## Resources
 
 ### `client.secrets`
 
-| Method                                                                                  | Request                             |
-| --------------------------------------------------------------------------------------- | ----------------------------------- |
-| `store(project, content, { target?, environment?, keyProof?, keyProofV2?, noBackup? })` | `POST /api/v1/{org}/secrets/store`  |
-| `delete(project, { target?, environment?, noBackup? })`                                 | `POST /api/v1/{org}/secrets/delete` |
+| Method                                                                                  | Request                                                                                       |
+| --------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `get(project, { target?, environment? })`                                               | `GET /api/v1/{org}/{project}[/{target}[/{environment}]]/secrets`, each level's stored content |
+| `store(project, content, { target?, environment?, keyProof?, keyProofV2?, noBackup? })` | `POST /api/v1/{org}/secrets/store`                                                            |
+| `delete(project, { target?, environment?, noBackup? })`                                 | `POST /api/v1/{org}/secrets/delete`                                                           |
 
 `content` is the level's content as stored. For client-managed projects, encrypt it first (see Encryption) and pass the key proofs.
 
 ### `client.secretVersions`
 
-| Method                                                      | Request                                                                    |
-| ----------------------------------------------------------- | -------------------------------------------------------------------------- |
-| `list(project, { target?, environment?, page?, perPage? })` | `POST /api/v1/{org}/secrets/versions`                                      |
-| `get(versionId)`                                            | `GET /api/v1/{org}/secrets/versions/{id}`                                  |
-| `restore(versionId, content?, keyProof?, keyProofV2?)`      | `POST /api/v1/{org}/secrets/versions/{id}/restore`                         |
-| `delete(versionId)`                                         | `DELETE /api/v1/{org}/secrets/versions/{id}`                               |
-| `purgeHistory(project, { target?, environment?, scope? })`  | `POST /api/v1/{org}/secrets/versions/purge`, resolves to the number purged |
+| Method                                                      | Request                                                                                     |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `list(project, { target?, environment?, page?, perPage? })` | `POST /api/v1/{org}/secrets/versions`                                                       |
+| `get(versionId)`                                            | `GET /api/v1/{org}/secrets/versions/{id}`                                                   |
+| `restore(versionId, content?, keyProof?, keyProofV2?)`      | `POST /api/v1/{org}/secrets/versions/{id}/restore`                                          |
+| `delete(versionId, { force? })`                             | `DELETE /api/v1/{org}/secrets/versions/{id}`; `force` deletes a `version_protected` version |
+| `purgeHistory(project, { target?, environment?, scope? })`  | `POST /api/v1/{org}/secrets/versions/purge`, resolves to the number purged                  |
 
 Listed versions carry `locked: true` when they are outside the plan's history retention. Fetching or restoring one rejects with `version_locked`.
 
 ### `client.encryptionKeys`
 
-| Method                                                        | Request                                                                           |
-| ------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| `history(project)`                                            | `GET /api/v1/{org}/{project}/encryption-key/history`                              |
-| `rotate(project, historyPolicy?)`                             | `POST /api/v1/{org}/{project}/encryption-key/rotate` (`"keep"` or `"re_encrypt"`) |
-| `pendingReencrypt(project, limit = 50)`                       | `POST /api/v1/{org}/{project}/secrets/re-encrypt-history/pending`                 |
-| `submitReencrypted(project, versions, keyProof, keyProofV2?)` | `POST /api/v1/{org}/{project}/secrets/re-encrypt-history`                         |
+| Method                                                        | Request                                                                                                                            |
+| ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `get(project)`                                                | `GET /api/v1/{org}/{project}/encryption-key`: the key (server-managed) or `keyCheckSalt` and `keyCheckIterations` (client-managed) |
+| `history(project)`                                            | `GET /api/v1/{org}/{project}/encryption-key/history`                                                                               |
+| `rotate(project, historyPolicy?)`                             | `POST /api/v1/{org}/{project}/encryption-key/rotate` (`"keep"` or `"re_encrypt"`)                                                  |
+| `pendingReencrypt(project, limit = 50)`                       | `POST /api/v1/{org}/{project}/secrets/re-encrypt-history/pending`                                                                  |
+| `submitReencrypted(project, versions, keyProof, keyProofV2?)` | `POST /api/v1/{org}/{project}/secrets/re-encrypt-history`                                                                          |
 
 ## Errors
 
@@ -93,7 +96,12 @@ await client.secrets.store("my-project", ciphertext, {
 });
 ```
 
-The salt and iteration count come from the project's encryption-key descriptor.
+The salt and iteration count come from the project's encryption-key descriptor:
+
+```typescript
+const { keyCheckSalt, keyCheckIterations } =
+  await client.encryptionKeys.get("my-project");
+```
 
 ## Development
 
