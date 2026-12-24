@@ -79,9 +79,7 @@ export class Client {
           await sleep(retryDelay(attempt));
           continue;
         }
-        // validateStatus never rejects on HTTP errors, so anything thrown here is
-        // a network-level failure (DNS, timeout, refused). Wrap it so callers can
-        // uniformly `catch (e instanceof ApiError)`.
+        // validateStatus accepts every HTTP status, so only transport errors throw.
         const message = cause instanceof Error ? cause.message : "network request failed";
         throw new ApiError("request_failed", message, 0);
       }
