@@ -1,6 +1,6 @@
 # DotEnv JavaScript SDK
 
-TypeScript client for the [DotEnv](https://dotenv.cloud) API, with the platform's client-side encryption helpers. It runs on Node.js 22+ and in browsers that provide WebCrypto.
+TypeScript client for the [DotEnv](https://dotenv.cloud) API, with the platform's client-side encryption helpers. It runs on Node.js 22+ and in browsers that provide WebCrypto. The bundled typings need TypeScript 5.7 or later.
 
 The package is not published to npm yet. Build it from source:
 
