@@ -10,18 +10,22 @@ export interface ClientOptions {
   baseUrl?: string;
   /** Request timeout in milliseconds (default 30000). */
   timeout?: number;
-  /** Retries after a 429, or a 502/503/504 or network error on GET/HEAD (default 2). */
+  /**
+   * Retries after a 429 (any method), or after a 500/502/503/504 or network
+   * error on GET, HEAD, OPTIONS, PUT or DELETE (default 3).
+   */
   maxRetries?: number;
 }
 
-const RETRYABLE_STATUSES = new Set([502, 503, 504]);
-const SAFE_METHODS = new Set(["GET", "HEAD"]);
+const RETRYABLE_STATUSES = new Set([500, 502, 503, 504]);
+const IDEMPOTENT_METHODS = new Set(["GET", "HEAD", "OPTIONS", "PUT", "DELETE"]);
 const MAX_RETRY_WAIT_MS = 30_000;
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function retryDelay(attempt: number, retryAfter?: string): number {
-  const backoff = 500 * 2 ** attempt;
+  const base = 1000 * 2 ** attempt;
+  const backoff = Math.min(base + Math.random() * (base / 4), MAX_RETRY_WAIT_MS);
   if (!retryAfter) {
     return backoff;
   }
@@ -46,7 +50,7 @@ export class Client {
   constructor(options: ClientOptions) {
     this.organization = options.organization;
     this.#apiKey = options.apiKey;
-    this.maxRetries = options.maxRetries ?? 2;
+    this.maxRetries = options.maxRetries ?? 3;
     this.http = axios.create({
       baseURL: (options.baseUrl ?? "https://api.dotenv.cloud").replace(/\/$/, ""),
       headers: {
@@ -67,7 +71,7 @@ export class Client {
   }
 
   async request<T = unknown>(method: string, url: string, body?: unknown): Promise<T> {
-    const safe = SAFE_METHODS.has(method.toUpperCase());
+    const safe = IDEMPOTENT_METHODS.has(method.toUpperCase());
 
     for (let attempt = 0; ; attempt++) {
       const canRetry = attempt < this.maxRetries;

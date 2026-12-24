@@ -19,11 +19,13 @@ const client = new Client({
   organization: "01J...", // organization ULID
   // baseUrl: "https://api.dotenv.cloud",
   // timeout: 30_000,     // request timeout in ms
-  // maxRetries: 2,      // retries for 429, and 502/503/504 or network errors on GET/HEAD
+  // maxRetries: 3,      // see "Retries" below
 });
 ```
 
-Every call returns a promise and rejects with `ApiError` on failure. A 429 is retried for any method, and a 502/503/504 or network error for GET and HEAD only, honouring `Retry-After` up to 30 seconds.
+Every call returns a promise and rejects with `ApiError` on failure.
+
+**Retries** (the same policy as the Go and PHP SDKs): a 429 is retried for any method, honouring `Retry-After` up to 30 seconds. A 500/502/503/504 or a network error is retried only for GET, HEAD, OPTIONS, PUT and DELETE, never POST or PATCH, with exponential backoff (1s, 2s, 4s, plus jitter). Up to 3 retries; `maxRetries: 0` turns them off.
 
 ## Resources
 
