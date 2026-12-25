@@ -13,11 +13,11 @@ export {
   ValidationError,
 } from "./errors";
 export { Secrets } from "./resources/secrets";
-export type { SecretLevel, SecretsHierarchy } from "./resources/secrets";
+export type { RetrievedSecrets, RetrieveOptions, SecretLevel, SecretsHierarchy, StoreOptions } from "./resources/secrets";
 export { SecretVersions } from "./resources/secretVersions";
 export type { VersionListOptions, SecretVersionAttributes, SecretVersionResource, SecretVersionContentResource } from "./resources/secretVersions";
 export { EncryptionKeys } from "./resources/encryptionKeys";
-export type { EncryptionKeyDescriptor } from "./resources/encryptionKeys";
+export type { EncryptionKeyDescriptor, ReencryptedVersion } from "./resources/encryptionKeys";
 export { Projects } from "./resources/projects";
 export type { Project, ProjectCreateInput, ProjectUpdateInput } from "./resources/projects";
 export { Targets } from "./resources/targets";
@@ -40,3 +40,4 @@ export { Users } from "./resources/user";
 export type { User, UserOrganization } from "./resources/user";
 export type { ListOptions } from "./resources/jsonApi";
 export * as encryption from "./encryption";
+export type { KeyProofs } from "./encryption";

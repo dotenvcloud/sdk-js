@@ -10,8 +10,9 @@ const asString = (value: unknown) => (typeof value === "string" ? value : undefi
 const asNumber = (value: unknown) => (typeof value === "number" ? value : undefined);
 
 /**
- * A project's active key descriptor. Server-managed projects carry the key;
- * client-managed ones carry only the proof parameters.
+ * A project's active key descriptor. Server-managed projects also carry the
+ * key; client-managed ones never do. keyCheckSalt and keyCheckIterations are
+ * sent in both modes when the key has a salt.
  */
 export interface EncryptionKeyDescriptor {
   id?: string;
