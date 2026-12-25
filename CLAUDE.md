@@ -15,11 +15,11 @@ TypeScript client for the DotEnv API plus the platform's client-side encryption 
 src/
 ├── index.ts               # Public exports
 ├── client.ts              # Client: axios instance, request(), orgRequest(), retries
-├── errors/index.ts        # ApiError, status subclasses, ErrorCodes, organization guard
+├── errors/index.ts        # ApiError, status subclasses, ErrorCodes, organization and path-segment guards
 ├── retryAfter.ts          # Retry-After parsing
 ├── version.ts             # SDK version (User-Agent); must match package.json
 ├── resources/
-│   ├── jsonApi.ts         # List options, JSON:API resource mapping
+│   ├── jsonApi.ts         # JSON:API resource mapping
 │   ├── secrets.ts         # get, retrieve, store, delete
 │   ├── secretVersions.ts  # list, get, restore, delete, purgeHistory
 │   ├── encryptionKeys.ts  # get, history, rotate, rotateClientKeys, pendingReencrypt, submitReencrypted

@@ -29,7 +29,7 @@ Every call returns a promise and rejects with `ApiError` on failure.
 
 Outside browsers each request sends `User-Agent: dotenv-js-sdk/<version>`; `userAgent` replaces it. Browsers do not let scripts set that header.
 
-**Retries** (the Go SDK's policy): a 429 is retried for any method, honouring `Retry-After` up to 30 seconds. A 500/502/503/504 or a network error is retried only for GET, HEAD, OPTIONS, PUT and DELETE, never POST or PATCH, with exponential backoff (1s, 2s, 4s, plus jitter). This SDK also honours `Retry-After` on a retried 5xx. Up to 3 retries; `maxRetries: 0` turns them off.
+**Retries** (the Go SDK's policy): a 429 is retried for any method, honouring `Retry-After` up to 30 seconds. A 500/502/503/504 or a network error is retried only for GET, HEAD, OPTIONS, PUT and DELETE, never POST or PATCH, with exponential backoff (1s, 2s, 4s, plus jitter). This SDK also honours `Retry-After` on a retried 5xx. Up to 3 retries; `maxRetries: 0` turns them off. A DELETE retried after a network error can reject with `NotFoundError` when the first attempt already deleted the resource.
 
 ## Resources
 
@@ -41,6 +41,8 @@ Outside browsers each request sends `User-Agent: dotenv-js-sdk/<version>`; `user
 | `retrieve(project, { target?, environment?, action?, merge? })`                         | `POST /api/v1/{org}/secrets/retrieve`                                                         |
 | `store(project, content, { target?, environment?, keyProof?, keyProofV2?, noBackup? })` | `POST /api/v1/{org}/secrets/store`                                                            |
 | `delete(project, { target?, environment?, noBackup? })`                                 | `POST /api/v1/{org}/secrets/delete`                                                           |
+
+`environment` requires `target`. Each level in `data.attributes.levels` (absent when no level has secrets) has `content`, `encrypted`, `source` and its secret `id`.
 
 `content` is the level's content as stored. For client-managed projects, encrypt it first (see Encryption) and pass the key proofs.
 
@@ -60,19 +62,44 @@ Listed versions carry `locked: true` when they are outside the plan's history re
 
 ### `client.encryptionKeys`
 
-| Method                                                        | Request                                                                                                                             |
-| ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `get(project)`                                                | `GET /api/v1/{org}/{project}/encryption-key`: `keyCheckSalt` and `keyCheckIterations` in both modes, plus `key` when server-managed |
-| `history(project)`                                            | `GET /api/v1/{org}/{project}/encryption-key/history`                                                                                |
-| `rotate(project, historyPolicy?)`                             | `POST /api/v1/{org}/{project}/encryption-key/rotate` (`"keep"` or `"re_encrypt"`)                                                   |
-| `pendingReencrypt(project, limit = 50)`                       | `POST /api/v1/{org}/{project}/secrets/re-encrypt-history/pending`                                                                   |
-| `submitReencrypted(project, versions, keyProof, keyProofV2?)` | `POST /api/v1/{org}/{project}/secrets/re-encrypt-history`                                                                           |
-| `rotateClientKeys(project, input)`                            | `POST /api/v1/{org}/{project}/secrets/rotate-client-keys`                                                                           |
+| Method                                                        | Request                                                                                                                                         |
+| ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `get(project)`                                                | `GET /api/v1/{org}/{project}/encryption-key`: `keyCheckSalt` and `keyCheckIterations` in both modes, plus `key` when server-managed, and `hint` |
+| `history(project)`                                            | `GET /api/v1/{org}/{project}/encryption-key/history`                                                                                            |
+| `rotate(project, historyPolicy?)`                             | `POST /api/v1/{org}/{project}/encryption-key/rotate` (`"keep"` or `"re_encrypt"`)                                                               |
+| `pendingReencrypt(project, limit = 50)`                       | `POST /api/v1/{org}/{project}/secrets/re-encrypt-history/pending`                                                                               |
+| `submitReencrypted(project, versions, keyProof, keyProofV2?)` | `POST /api/v1/{org}/{project}/secrets/re-encrypt-history`                                                                                       |
+| `rotateClientKeys(project, input)`                            | `POST /api/v1/{org}/{project}/secrets/rotate-client-keys`                                                                                       |
 
-`rotateClientKeys` rotates a client-managed key. Re-encrypt each current secret under the new key, then send them with the new key's proof. Each level that `secrets.get` returns carries its secret `id`; secrets you leave out stay under the old key, so collect the levels of every target and environment:
+`rotateClientKeys` rotates a client-managed key. Send **every** secret in the project, re-encrypted under the new key, with the new key's proof. The server rotates only the secrets you send; any you leave out stay encrypted under the old key, which the new descriptor no longer describes. Collect the levels of the project, each target and each environment, keyed by secret `id` (the project level comes back on every call):
 
 ```typescript
-const old = await client.encryptionKeys.get("my-project");
+import { encryption, type SecretLevel } from "@dotenvcloud/sdk";
+
+const project = "my-project";
+const levels = new Map<number, SecretLevel>();
+const collect = async (
+  opts: { target?: string; environment?: string } = {},
+) => {
+  const { data } = await client.secrets.get(project, opts);
+  for (const level of Object.values(data.attributes.levels ?? {})) {
+    if (level.id !== undefined) {
+      levels.set(level.id, level);
+    }
+  }
+};
+await collect();
+for (const target of await client.targets.list(project)) {
+  await collect({ target: target.slug });
+  for (const environment of await client.environments.list(
+    project,
+    target.slug,
+  )) {
+    await collect({ target: target.slug, environment: environment.slug });
+  }
+}
+
+const old = await client.encryptionKeys.get(project);
 const oldKey = await encryption.deriveDataKey(
   oldClientKey,
   old.keyCheckSalt!,
@@ -85,23 +112,17 @@ const newKey = await encryption.deriveDataKey(
   next.iterations,
 );
 
-const { data } = await client.secrets.get("my-project", {
-  target: "web",
-  environment: "production",
-});
 const secrets = await Promise.all(
-  Object.values(data.attributes.levels)
-    .filter((level) => level.id !== undefined)
-    .map(async (level) => ({
-      id: level.id!,
-      content: await encryption.encryptWithDataKey(
-        await encryption.decryptWithDataKey(level.content, oldKey),
-        newKey,
-      ),
-    })),
+  [...levels].map(async ([id, level]) => ({
+    id,
+    content: await encryption.encryptWithDataKey(
+      await encryption.decryptWithDataKey(level.content, oldKey),
+      newKey,
+    ),
+  })),
 );
 
-await client.encryptionKeys.rotateClientKeys("my-project", {
+await client.encryptionKeys.rotateClientKeys(project, {
   secrets,
   keyCheck: next.proof,
   keyCheckSalt: next.salt,
@@ -116,7 +137,7 @@ It resolves to `{ count, newKeyVersion, historyPolicy, reencryptProgressId }`.
 
 | Method                   | Request                          |
 | ------------------------ | -------------------------------- |
-| `list(listOptions?)`     | `GET /api/v1/{org}/projects`     |
+| `list()`                 | `GET /api/v1/{org}/projects`     |
 | `get(project)`           | `GET /api/v1/{org}/{project}`    |
 | `create(input)`          | `POST /api/v1/{org}/projects`    |
 | `update(project, input)` | `PATCH /api/v1/{org}/{project}`  |
@@ -146,7 +167,7 @@ Projects, targets and environments resolve to camelCase objects with a string `i
 
 | Method                           | Request                                   |
 | -------------------------------- | ----------------------------------------- |
-| `list(project, listOptions?)`    | `GET /api/v1/{org}/{project}/targets`     |
+| `list(project)`                  | `GET /api/v1/{org}/{project}/targets`     |
 | `get(project, target)`           | `GET /api/v1/{org}/{project}/{target}`    |
 | `create(project, input)`         | `POST /api/v1/{org}/{project}/targets`    |
 | `update(project, target, input)` | `PATCH /api/v1/{org}/{project}/{target}`  |
@@ -158,7 +179,7 @@ Projects, targets and environments resolve to camelCase objects with a string `i
 
 | Method                                        | Request                                                 |
 | --------------------------------------------- | ------------------------------------------------------- |
-| `list(project, target, listOptions?)`         | `GET /api/v1/{org}/{project}/{target}/environments`     |
+| `list(project, target)`                       | `GET /api/v1/{org}/{project}/{target}/environments`     |
 | `get(project, target, environment)`           | `GET /api/v1/{org}/{project}/{target}/{environment}`    |
 | `create(project, target, input)`              | `POST /api/v1/{org}/{project}/{target}/environments`    |
 | `update(project, target, environment, input)` | `PATCH /api/v1/{org}/{project}/{target}/{environment}`  |
@@ -166,13 +187,11 @@ Projects, targets and environments resolve to camelCase objects with a string `i
 
 `create` takes `name`, `status?` and `description?`; `update` takes any of `name`, `status`, `description`, `slug`.
 
-`listOptions` is `{ page?, perPage?, sort?, filter? }`, sent as `page`, `per_page`, `sort` and `filter[key]`.
-
 ### `client.organizations`
 
 | Method                 | Request                             |
 | ---------------------- | ----------------------------------- |
-| `list(listOptions?)`   | `GET /api/v1/organizations`         |
+| `list()`               | `GET /api/v1/organizations`         |
 | `get(id)`              | `GET /api/v1/organizations/{id}`    |
 | `create({ name })`     | `POST /api/v1/organizations`        |
 | `update(id, { name })` | `PATCH /api/v1/organizations/{id}`  |
@@ -220,7 +239,7 @@ try {
 - `invalid_response` when a successful response is not JSON.
 
 - `organization_required` (a `ValidationError` with status 0) when an organization-scoped call has no organization;
-- `missing_argument` (a `ValidationError` with status 0) when a project, target or environment argument of `projects`, `targets` or `environments` is empty.
+- `invalid_argument` (a `ValidationError` with status 0) when a path argument (project, target, environment, version id, organization id, API key id) is empty, `.` or `..`, or `secrets.get` has an environment without a target. Path arguments are URL-encoded.
 
 Subclasses of `ApiError` by status. Each keeps the server's `code`, so `e.code === ErrorCodes.KEY_PROOF_MISMATCH` still works on a `ValidationError`:
 
@@ -270,7 +289,8 @@ async function decrypt(ciphertext: string): Promise<string> {
 }
 
 const { data } = await client.secrets.get("my-project");
-const plaintext = await decrypt(data.attributes.levels.project!.content);
+const level = data.attributes.levels?.project;
+const plaintext = level ? await decrypt(level.content) : "";
 ```
 
 To write, encrypt with the same data key. A client-managed project also needs the key proofs:
