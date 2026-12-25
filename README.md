@@ -79,7 +79,21 @@ Listed versions carry `locked: true` when they are outside the plan's history re
 | `update(project, input)` | `PATCH /api/v1/{org}/{project}`  |
 | `delete(project)`        | `DELETE /api/v1/{org}/{project}` |
 
-`create` takes `name` and optionally `description`, `secretFormat` (`env`, `json`, `yaml` or `text`) and `storageMode`. With no `storageMode` the project is server-managed and the server generates its key (`encryptionKey` supplies one instead). A client-managed project (`storageMode: "client"`) needs `keyCheck`, `keyCheckSalt` and `keyCheckIterations`, the proof of your key (see Encryption). `update` sends only the fields you pass: `name`, `description`, `slug`.
+`create` takes `name` and optionally `description`, `secretFormat` (`env`, `json`, `yaml` or `text`) and `storageMode`. With no `storageMode` the project is server-managed and the server generates its key (`encryptionKey` supplies one instead). A client-managed project (`storageMode: "client"`) needs `keyCheck`, `keyCheckSalt` and `keyCheckIterations`, the proof of your key:
+
+````typescript
+import { encryption } from "@dotenv/sdk";
+
+const salt = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16))));
+const iterations = encryption.KEY_PROOF_ITERATIONS;
+await client.projects.create({
+  name: "my-project",
+  storageMode: "client",
+  keyCheck: await encryption.deriveKeyProof(clientKey, salt, iterations),
+  keyCheckSalt: salt,
+  keyCheckIterations: iterations,
+});
+``` `update` sends only the fields you pass: `name`, `description`, `slug`.
 
 Projects, targets and environments resolve to camelCase objects with a string `id`, for example `{ id, name, slug, description, secretFormat, targetCount, createdAt, ... }`.
 
@@ -153,14 +167,15 @@ try {
     // e.status === 403, e.details holds the server's details
   }
 }
-```
+````
 
 `ApiError` has `code` (the server's machine code, or `api_error`), `message`, `status` (0 for network failures) and `details`. Besides the server codes, the client raises:
 
 - `request_failed` when the request could not be sent;
 - `invalid_response` when a successful response is not JSON.
 
-- `organization_required` (a `ValidationError` with status 0) when an organization-scoped call has no organization.
+- `organization_required` (a `ValidationError` with status 0) when an organization-scoped call has no organization;
+- `missing_argument` (a `ValidationError` with status 0) when a project, target or environment argument of `projects`, `targets` or `environments` is empty.
 
 Subclasses of `ApiError` by status. Each keeps the server's `code`, so `e.code === ErrorCodes.KEY_PROOF_MISMATCH` still works on a `ValidationError`:
 
