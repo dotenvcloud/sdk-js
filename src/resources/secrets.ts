@@ -9,6 +9,8 @@ export interface StoreOptions {
 }
 
 export interface SecretLevel {
+  /** The level's secret id (for rotateClientKeys); older servers omit it. */
+  id?: number;
   encrypted: boolean;
   content: string;
   source: string;

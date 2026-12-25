@@ -79,3 +79,27 @@ describe("encryptionKeys.get", () => {
     await expect(client.encryptionKeys.get("app")).rejects.toMatchObject({ code: ErrorCodes.INVALID_RESPONSE });
   });
 });
+
+describe("secrets.get level ids", () => {
+  it("exposes each level's secret id", async () => {
+    const { client } = recordingClient({
+      data: {
+        type: "secrets",
+        attributes: {
+          encrypted: true,
+          format: "env",
+          levels: {
+            project: { id: 4, encrypted: true, content: "c1", source: "project" },
+            target: { id: 9, encrypted: true, content: "c2", source: "target" },
+          },
+        },
+      },
+      meta: {},
+    });
+
+    const { data } = await client.secrets.get("app", { target: "web" });
+
+    expect(data.attributes.levels.project?.id).toBe(4);
+    expect(data.attributes.levels.target?.id).toBe(9);
+  });
+});
