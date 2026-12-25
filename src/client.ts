@@ -1,5 +1,6 @@
 import axios, { AxiosInstance, AxiosResponse } from "axios";
 import { ApiError, errorFromResponse } from "./errors";
+import { retryAfterMs } from "./retryAfter";
 import { Secrets } from "./resources/secrets";
 import { SecretVersions } from "./resources/secretVersions";
 import { EncryptionKeys } from "./resources/encryptionKeys";
@@ -26,12 +27,8 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 function retryDelay(attempt: number, retryAfter?: string): number {
   const base = 1000 * 2 ** attempt;
   const backoff = Math.min(base + Math.random() * (base / 4), MAX_RETRY_WAIT_MS);
-  if (!retryAfter) {
-    return backoff;
-  }
-  const seconds = Number(retryAfter);
-  const ms = Number.isFinite(seconds) ? seconds * 1000 : Date.parse(retryAfter) - Date.now();
-  return Number.isNaN(ms) ? backoff : Math.min(Math.max(ms, 0), MAX_RETRY_WAIT_MS);
+  const ms = retryAfterMs(retryAfter);
+  return ms === undefined ? backoff : Math.min(ms, MAX_RETRY_WAIT_MS);
 }
 
 /**
@@ -99,7 +96,7 @@ export class Client {
 
   private result<T>(response: AxiosResponse): T {
     if (response.status >= 400) {
-      throw errorFromResponse(response.status, response.data);
+      throw errorFromResponse(response.status, response.data, response.headers);
     }
 
     if (response.status === 204 || response.data === "") {

@@ -1,6 +1,17 @@
 export { Client } from "./client";
 export type { ClientOptions } from "./client";
-export { ApiError, ErrorCodes, ForbiddenError, PaymentOverdueError, PlanLimitExceededError } from "./errors";
+export {
+  ApiError,
+  ConflictError,
+  ErrorCodes,
+  ForbiddenError,
+  NotFoundError,
+  PaymentOverdueError,
+  PlanLimitExceededError,
+  RateLimitedError,
+  UnauthorizedError,
+  ValidationError,
+} from "./errors";
 export { Secrets } from "./resources/secrets";
 export type { SecretLevel, SecretsHierarchy } from "./resources/secrets";
 export { SecretVersions } from "./resources/secretVersions";

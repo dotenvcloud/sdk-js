@@ -1,6 +1,8 @@
+import { retryAfterMs } from "../retryAfter";
+
 /**
- * API error wrapping the F-19 envelope ({ error, message, details }). The `code`
- * mirrors the server machine codes (and the Go SDK sentinels).
+ * API error wrapping the server's error envelope ({ error, message, details }).
+ * The `code` mirrors the server machine codes (and the Go SDK sentinels).
  */
 export class ApiError extends Error {
   constructor(
@@ -30,6 +32,7 @@ export const ErrorCodes = {
   PAYMENT_OVERDUE: "payment_overdue",
   INSUFFICIENT_PERMISSIONS: "insufficient_permissions",
   NOT_FOUND: "not_found",
+  ORGANIZATION_REQUIRED: "organization_required",
   REQUEST_FAILED: "request_failed",
   INVALID_RESPONSE: "invalid_response",
 } as const;
@@ -70,22 +73,82 @@ export class ForbiddenError extends ApiError {
   }
 }
 
+/** Any 401: the API key or token is missing, invalid or expired. */
+export class UnauthorizedError extends ApiError {
+  constructor(code: string, message: string, details: Record<string, unknown> = {}) {
+    super(code, message, 401, details);
+    this.name = "UnauthorizedError";
+  }
+}
+
+/** Any 404. */
+export class NotFoundError extends ApiError {
+  constructor(code: string, message: string, details: Record<string, unknown> = {}) {
+    super(code, message, 404, details);
+    this.name = "NotFoundError";
+  }
+}
+
+/** Any 409. */
+export class ConflictError extends ApiError {
+  constructor(code: string, message: string, details: Record<string, unknown> = {}) {
+    super(code, message, 409, details);
+    this.name = "ConflictError";
+  }
+}
+
+/** Any 422; `errors` holds the field messages the server sends, keyed by field. */
+export class ValidationError extends ApiError {
+  constructor(
+    code: string,
+    message: string,
+    details: Record<string, unknown> = {},
+    public readonly errors: Record<string, string[]> = {},
+    status = 422,
+  ) {
+    super(code, message, status, details);
+    this.name = "ValidationError";
+  }
+}
+
+/** A 429 that outlived the client's retries; `retryAfter` is in seconds, when the server sends it. */
+export class RateLimitedError extends ApiError {
+  constructor(
+    code: string,
+    message: string,
+    details: Record<string, unknown> = {},
+    public readonly retryAfter?: number,
+  ) {
+    super(code, message, 429, details);
+    this.name = "RateLimitedError";
+  }
+}
+
 interface ErrorBody {
   error?: string;
   message?: string;
   details?: Record<string, unknown>;
+  errors?: Record<string, string | string[]>;
   resource?: string;
   upgrade_url?: string;
   pay_url?: string;
   required_permission?: string;
 }
 
+function fieldErrors(errors: ErrorBody["errors"]): Record<string, string[]> {
+  return Object.fromEntries(
+    Object.entries(errors ?? {}).map(([field, messages]) => [field, Array.isArray(messages) ? messages : [messages]]),
+  );
+}
+
 export function errorFromResponse(
   status: number,
   body: ErrorBody | undefined,
+  headers: Record<string, unknown> = {},
 ): ApiError {
   const code = body?.error ?? "api_error";
   const message = body?.message ?? "API request failed";
+  const details = body?.details ?? {};
 
   if (status === 402 && code === ErrorCodes.PLAN_LIMIT_EXCEEDED) {
     return new PlanLimitExceededError(
@@ -97,13 +160,23 @@ export function errorFromResponse(
   if (status === 402 && code === ErrorCodes.PAYMENT_OVERDUE) {
     return new PaymentOverdueError(message, body?.pay_url);
   }
-  if (status === 403) {
-    return new ForbiddenError(
-      code,
-      message,
-      body?.details ?? {},
-      body?.required_permission,
-    );
+
+  switch (status) {
+    case 401:
+      return new UnauthorizedError(code, message, details);
+    case 403:
+      return new ForbiddenError(code, message, details, body?.required_permission);
+    case 404:
+      return new NotFoundError(code, message, details);
+    case 409:
+      return new ConflictError(code, message, details);
+    case 422:
+      return new ValidationError(code, message, details, fieldErrors(body?.errors));
+    case 429: {
+      const header = headers["retry-after"];
+      const ms = retryAfterMs(typeof header === "string" || typeof header === "number" ? String(header) : undefined);
+      return new RateLimitedError(code, message, details, ms === undefined ? undefined : Math.ceil(ms / 1000));
+    }
   }
-  return new ApiError(code, message, status, body?.details ?? {});
+  return new ApiError(code, message, status, details);
 }
