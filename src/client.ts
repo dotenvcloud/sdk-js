@@ -1,6 +1,7 @@
 import axios, { AxiosInstance, AxiosResponse } from "axios";
 import { ApiError, ErrorCodes, ValidationError, errorFromResponse } from "./errors";
 import { retryAfterMs } from "./retryAfter";
+import { VERSION } from "./version";
 import { Secrets } from "./resources/secrets";
 import { SecretVersions } from "./resources/secretVersions";
 import { EncryptionKeys } from "./resources/encryptionKeys";
@@ -17,7 +18,11 @@ export interface ClientOptions {
    * error on GET, HEAD, OPTIONS, PUT or DELETE (default 3).
    */
   maxRetries?: number;
+  /** Sent as User-Agent outside browsers (default `dotenv-js-sdk/<version>`). */
+  userAgent?: string;
 }
+
+const isBrowser = typeof (globalThis as { document?: unknown }).document !== "undefined";
 
 const RETRYABLE_STATUSES = new Set([500, 502, 503, 504]);
 const IDEMPOTENT_METHODS = new Set(["GET", "HEAD", "OPTIONS", "PUT", "DELETE"]);
@@ -61,6 +66,7 @@ export class Client {
       headers: {
         Accept: "application/json",
         "X-API-Version": "1",
+        ...(isBrowser ? {} : { "User-Agent": options.userAgent ?? `dotenv-js-sdk/${VERSION}` }),
       },
       timeout: options.timeout ?? 30_000,
       validateStatus: () => true,
