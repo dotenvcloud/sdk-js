@@ -69,22 +69,40 @@ Listed versions carry `locked: true` when they are outside the plan's history re
 | `submitReencrypted(project, versions, keyProof, keyProofV2?)` | `POST /api/v1/{org}/{project}/secrets/re-encrypt-history`                                                                           |
 | `rotateClientKeys(project, input)`                            | `POST /api/v1/{org}/{project}/secrets/rotate-client-keys`                                                                           |
 
-`rotateClientKeys` rotates a client-managed key. Re-encrypt each current secret under the new key, then send them with the new key's proof:
+`rotateClientKeys` rotates a client-managed key. Re-encrypt each current secret under the new key, then send them with the new key's proof. Each level that `secrets.get` returns carries its secret `id`; secrets you leave out stay under the old key, so collect the levels of every target and environment:
 
 ```typescript
+const old = await client.encryptionKeys.get("my-project");
+const oldKey = await encryption.deriveDataKey(
+  oldClientKey,
+  old.keyCheckSalt!,
+  old.keyCheckIterations!,
+);
 const next = await encryption.generateKeyProof(newClientKey);
-const dataKey = await encryption.deriveDataKey(
+const newKey = await encryption.deriveDataKey(
   newClientKey,
   next.salt,
   next.iterations,
 );
+
+const { data } = await client.secrets.get("my-project", {
+  target: "web",
+  environment: "production",
+});
+const secrets = await Promise.all(
+  Object.values(data.attributes.levels)
+    .filter((level) => level.id !== undefined)
+    .map(async (level) => ({
+      id: level.id!,
+      content: await encryption.encryptWithDataKey(
+        await encryption.decryptWithDataKey(level.content, oldKey),
+        newKey,
+      ),
+    })),
+);
+
 await client.encryptionKeys.rotateClientKeys("my-project", {
-  secrets: [
-    {
-      id: secretId,
-      content: await encryption.encryptWithDataKey(plaintext, dataKey),
-    },
-  ],
+  secrets,
   keyCheck: next.proof,
   keyCheckSalt: next.salt,
   keyCheckIterations: next.iterations,
