@@ -71,7 +71,7 @@ Listed versions carry `locked: true` when they are outside the plan's history re
 | `submitReencrypted(project, versions, keyProof, keyProofV2?)` | `POST /api/v1/{org}/{project}/secrets/re-encrypt-history`                                                                                       |
 | `rotateClientKeys(project, input)`                            | `POST /api/v1/{org}/{project}/secrets/rotate-client-keys`                                                                                       |
 
-`rotateClientKeys` rotates a client-managed key. Send **every** secret in the project, re-encrypted under the new key, with the new key's proof. The server rotates only the secrets you send; any you leave out stay encrypted under the old key, which the new descriptor no longer describes. Collect the levels of the project, each target and each environment, keyed by secret `id` (the project level comes back on every call):
+`rotateClientKeys` rotates a client-managed key. Send **every** secret in the project, re-encrypted under the new key, with the new key's proof. The server rejects an incomplete set with a `ValidationError` on `secrets` and changes nothing. Older servers rotated only the secrets sent and left the rest under the old key, which the new descriptor no longer describes. Collect the levels of the project, each target and each environment, keyed by secret `id` (the project level comes back on every call):
 
 ```typescript
 import { encryption, type SecretLevel } from "@dotenvcloud/sdk";
