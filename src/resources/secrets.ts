@@ -33,18 +33,18 @@ export class Secrets {
 
   /** environment is used only together with target. */
   get(project: string, opts: { target?: string; environment?: string } = {}): Promise<SecretsHierarchy> {
-    let path = `/api/v1/${this.client.organization}/${project}`;
+    let path = `/${project}`;
     if (opts.target) {
       path += `/${opts.target}`;
       if (opts.environment) {
         path += `/${opts.environment}`;
       }
     }
-    return this.client.request("GET", `${path}/secrets`);
+    return this.client.orgRequest("GET", `${path}/secrets`);
   }
 
   store(project: string, content: string, opts: StoreOptions = {}): Promise<{ data: unknown }> {
-    return this.client.request("POST", `/api/v1/${this.client.organization}/secrets/store`, {
+    return this.client.orgRequest("POST", "/secrets/store", {
       project,
       target: opts.target,
       environment: opts.environment,
@@ -56,7 +56,7 @@ export class Secrets {
   }
 
   async delete(project: string, opts: { target?: string; environment?: string; noBackup?: boolean } = {}): Promise<void> {
-    await this.client.request("POST", `/api/v1/${this.client.organization}/secrets/delete`, {
+    await this.client.orgRequest("POST", "/secrets/delete", {
       project,
       target: opts.target,
       environment: opts.environment,

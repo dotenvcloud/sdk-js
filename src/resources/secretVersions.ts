@@ -49,7 +49,7 @@ export class SecretVersions {
   constructor(private readonly client: Client) {}
 
   list(project: string, opts: VersionListOptions = {}): Promise<{ data: SecretVersionResource[]; meta: unknown }> {
-    return this.client.request("POST", `/api/v1/${this.client.organization}/secrets/versions`, {
+    return this.client.orgRequest("POST", "/secrets/versions", {
       project,
       target: opts.target,
       environment: opts.environment,
@@ -59,25 +59,25 @@ export class SecretVersions {
   }
 
   get(versionId: number | string): Promise<{ data: SecretVersionContentResource }> {
-    return this.client.request("GET", `/api/v1/${this.client.organization}/secrets/versions/${versionId}`);
+    return this.client.orgRequest("GET", `/secrets/versions/${versionId}`);
   }
 
   /** For client-managed old-key versions, pass content + both key proofs (see deriveKeyProofs). */
   restore(versionId: number | string, content?: string, keyProof?: string, keyProofV2?: string): Promise<{ data: unknown }> {
     const body = content != null ? { content, key_proof: keyProof, key_proof_v2: keyProofV2 } : undefined;
-    return this.client.request("POST", `/api/v1/${this.client.organization}/secrets/versions/${versionId}/restore`, body);
+    return this.client.orgRequest("POST", `/secrets/versions/${versionId}/restore`, body);
   }
 
   /** Pass force to delete a version the server reports as version_protected. */
   async delete(versionId: number | string, opts: { force?: boolean } = {}): Promise<void> {
     const query = opts.force ? "?force=1" : "";
-    await this.client.request("DELETE", `/api/v1/${this.client.organization}/secrets/versions/${versionId}${query}`);
+    await this.client.orgRequest("DELETE", `/secrets/versions/${versionId}${query}`);
   }
 
   async purgeHistory(project: string, opts: { target?: string; environment?: string; scope?: "level" | "project" } = {}): Promise<number> {
-    const result = await this.client.request<{ data: { purged_count: number } }>(
+    const result = await this.client.orgRequest<{ data: { purged_count: number } }>(
       "POST",
-      `/api/v1/${this.client.organization}/secrets/versions/purge`,
+      "/secrets/versions/purge",
       { project, target: opts.target, environment: opts.environment, scope: opts.scope ?? "level", confirmed: true },
     );
     return result?.data?.purged_count ?? 0;

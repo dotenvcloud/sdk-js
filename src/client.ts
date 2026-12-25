@@ -1,5 +1,5 @@
 import axios, { AxiosInstance, AxiosResponse } from "axios";
-import { ApiError, errorFromResponse } from "./errors";
+import { ApiError, ErrorCodes, ValidationError, errorFromResponse } from "./errors";
 import { retryAfterMs } from "./retryAfter";
 import { Secrets } from "./resources/secrets";
 import { SecretVersions } from "./resources/secretVersions";
@@ -7,7 +7,8 @@ import { EncryptionKeys } from "./resources/encryptionKeys";
 
 export interface ClientOptions {
   apiKey: string;
-  organization: string;
+  /** Organization ULID; required by every call scoped to an organization. */
+  organization?: string;
   baseUrl?: string;
   /** Request timeout in milliseconds (default 30000). */
   timeout?: number;
@@ -31,6 +32,13 @@ function retryDelay(attempt: number, retryAfter?: string): number {
   return ms === undefined ? backoff : Math.min(ms, MAX_RETRY_WAIT_MS);
 }
 
+/** Rejects an empty organization before a request is sent. */
+export function requireOrganization(organization: string): void {
+  if (!organization) {
+    throw new ValidationError(ErrorCodes.ORGANIZATION_REQUIRED, "organization is required", {}, { organization: ["organization context is required"] }, 0);
+  }
+}
+
 /**
  * DotEnv API client. Speaks the same contract as the Go SDK and CLI.
  */
@@ -45,7 +53,7 @@ export class Client {
   readonly encryptionKeys: EncryptionKeys;
 
   constructor(options: ClientOptions) {
-    this.organization = options.organization;
+    this.organization = options.organization ?? "";
     this.#apiKey = options.apiKey;
     this.maxRetries = options.maxRetries ?? 3;
     this.http = axios.create({
@@ -65,6 +73,12 @@ export class Client {
     this.secrets = new Secrets(this);
     this.secretVersions = new SecretVersions(this);
     this.encryptionKeys = new EncryptionKeys(this);
+  }
+
+  /** Sends a request under /api/v1/{organization}. */
+  async orgRequest<T = unknown>(method: string, path: string, body?: unknown): Promise<T> {
+    requireOrganization(this.organization);
+    return this.request<T>(method, `/api/v1/${this.organization}${path}`, body);
   }
 
   async request<T = unknown>(method: string, url: string, body?: unknown): Promise<T> {
