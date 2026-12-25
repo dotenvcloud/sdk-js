@@ -2,17 +2,16 @@
 
 TypeScript client for the [DotEnv](https://dotenv.cloud) API, with the platform's client-side encryption helpers. It runs on Node.js 22+ and in browsers that provide WebCrypto. The bundled typings need TypeScript 5.7 or later.
 
-The package is not published to npm yet. Build it from source:
-
 ```bash
-npm ci
-npm run build   # dist/index.cjs (CommonJS), dist/index.mjs (ESM), dist/index.d.ts + dist/index.d.mts
+npm install @dotenvcloud/sdk
 ```
+
+The package ships CommonJS (`dist/index.cjs`), ESM (`dist/index.mjs`) and typings for both.
 
 ## Client
 
 ```typescript
-import { Client } from "@dotenv/sdk";
+import { Client } from "@dotenvcloud/sdk";
 
 const client = new Client({
   apiKey: process.env.DOTENV_API_KEY!,
@@ -82,7 +81,7 @@ Listed versions carry `locked: true` when they are outside the plan's history re
 `create` takes `name` and optionally `description`, `secretFormat` (`env`, `json`, `yaml` or `text`) and `storageMode`. With no `storageMode` the project is server-managed and the server generates its key (`encryptionKey` supplies one instead). A client-managed project (`storageMode: "client"`) needs `keyCheck`, `keyCheckSalt` and `keyCheckIterations`, the proof of your key:
 
 ````typescript
-import { encryption } from "@dotenv/sdk";
+import { encryption } from "@dotenvcloud/sdk";
 
 const salt = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16))));
 const iterations = encryption.KEY_PROOF_ITERATIONS;
@@ -158,7 +157,7 @@ Resolves to `{ user, organizations }`: `user` is `{ id, name, email, isVerified,
 ## Errors
 
 ```typescript
-import { ApiError, ErrorCodes } from "@dotenv/sdk";
+import { ApiError, ErrorCodes } from "@dotenvcloud/sdk";
 
 try {
   await client.secretVersions.get("42");
@@ -189,7 +188,7 @@ Subclasses of `ApiError` by status. Each keeps the server's `code`, so `e.code =
 - `RateLimitedError` (a 429 after the retries): `retryAfter`, the seconds from the `Retry-After` header, when the server sends it.
 
 ```typescript
-import { ValidationError } from "@dotenv/sdk";
+import { ValidationError } from "@dotenvcloud/sdk";
 
 try {
   await client.projects.create({ name: "" });
@@ -207,7 +206,7 @@ try {
 Content is encrypted the same way in both storage modes. Only the key differs: a server-managed project's key is `key` in its descriptor, and a client-managed project's key is yours and never reaches the server. When the descriptor has a `keyCheckSalt` (sent in both modes), the content is encrypted with a data key derived from the key by PBKDF2. Without a salt, it uses the key itself (`encryptWithProjectKey` / `decryptWithProjectKey`).
 
 ```typescript
-import { encryption } from "@dotenv/sdk";
+import { encryption } from "@dotenvcloud/sdk";
 
 const desc = await client.encryptionKeys.get("my-project");
 const key = desc.managed === "server" ? desc.key! : clientKey;
