@@ -12,6 +12,9 @@ describe("organization guard", () => {
     ["secretVersions.get", () => client.secretVersions.get(1)],
     ["encryptionKeys.get", () => client.encryptionKeys.get("p")],
     ["encryptionKeys.rotate", () => client.encryptionKeys.rotate("p")],
+    ["projects.list", () => client.projects.list()],
+    ["targets.create", () => client.targets.create("p", { name: "t" })],
+    ["environments.delete", () => client.environments.delete("p", "t", "e")],
   ])("rejects %s without sending a request", async (_name, call) => {
     const error = await call().catch((e: unknown) => e);
 

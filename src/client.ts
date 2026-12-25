@@ -5,6 +5,9 @@ import { VERSION } from "./version";
 import { Secrets } from "./resources/secrets";
 import { SecretVersions } from "./resources/secretVersions";
 import { EncryptionKeys } from "./resources/encryptionKeys";
+import { Projects } from "./resources/projects";
+import { Targets } from "./resources/targets";
+import { Environments } from "./resources/environments";
 
 export interface ClientOptions {
   apiKey: string;
@@ -56,6 +59,9 @@ export class Client {
   readonly secrets: Secrets;
   readonly secretVersions: SecretVersions;
   readonly encryptionKeys: EncryptionKeys;
+  readonly projects: Projects;
+  readonly targets: Targets;
+  readonly environments: Environments;
 
   constructor(options: ClientOptions) {
     this.organization = options.organization ?? "";
@@ -79,6 +85,9 @@ export class Client {
     this.secrets = new Secrets(this);
     this.secretVersions = new SecretVersions(this);
     this.encryptionKeys = new EncryptionKeys(this);
+    this.projects = new Projects(this);
+    this.targets = new Targets(this);
+    this.environments = new Environments(this);
   }
 
   /** Sends a request under /api/v1/{organization}. */
