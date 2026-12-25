@@ -67,7 +67,7 @@ describe("organizations", () => {
     const { client, sent } = recordingClient(200, {});
 
     await expect(client.organizations.get("")).rejects.toBeInstanceOf(ValidationError);
-    await expect(client.organizations.delete("")).rejects.toMatchObject({ code: ErrorCodes.ORGANIZATION_REQUIRED });
+    await expect(client.organizations.delete("")).rejects.toMatchObject({ code: ErrorCodes.INVALID_ARGUMENT, errors: { id: ["id is required"] } });
     expect(sent).toEqual([]);
   });
 });

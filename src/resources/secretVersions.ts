@@ -1,4 +1,5 @@
 import type { Client } from "../client";
+import { pathSegments } from "../errors";
 
 export interface VersionListOptions {
   target?: string;
@@ -58,20 +59,20 @@ export class SecretVersions {
     });
   }
 
-  get(versionId: number | string): Promise<{ data: SecretVersionContentResource }> {
-    return this.client.orgRequest("GET", `/secrets/versions/${versionId}`);
+  async get(versionId: number | string): Promise<{ data: SecretVersionContentResource }> {
+    return this.client.orgRequest("GET", `/secrets/versions${pathSegments({ versionId })}`);
   }
 
   /** For client-managed old-key versions, pass content + both key proofs (see deriveKeyProofs). */
-  restore(versionId: number | string, content?: string, keyProof?: string, keyProofV2?: string): Promise<{ data: unknown }> {
+  async restore(versionId: number | string, content?: string, keyProof?: string, keyProofV2?: string): Promise<{ data: unknown }> {
     const body = content != null ? { content, key_proof: keyProof, key_proof_v2: keyProofV2 } : undefined;
-    return this.client.orgRequest("POST", `/secrets/versions/${versionId}/restore`, body);
+    return this.client.orgRequest("POST", `/secrets/versions${pathSegments({ versionId })}/restore`, body);
   }
 
   /** Pass force to delete a version the server reports as version_protected. */
   async delete(versionId: number | string, opts: { force?: boolean } = {}): Promise<void> {
     const query = opts.force ? "?force=1" : "";
-    await this.client.orgRequest("DELETE", `/secrets/versions/${versionId}${query}`);
+    await this.client.orgRequest("DELETE", `/secrets/versions${pathSegments({ versionId })}${query}`);
   }
 
   async purgeHistory(project: string, opts: { target?: string; environment?: string; scope?: "level" | "project" } = {}): Promise<number> {

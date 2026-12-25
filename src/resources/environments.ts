@@ -1,5 +1,5 @@
 import type { Client } from "../client";
-import { requireSegments } from "../errors";
+import { pathSegments } from "../errors";
 import { fromResource, fromResourceList, withListOptions } from "./jsonApi";
 import type { ListOptions, ResourceDocument } from "./jsonApi";
 
@@ -33,20 +33,17 @@ export class Environments {
   constructor(private readonly client: Client) {}
 
   async list(project: string, target: string, opts: ListOptions = {}): Promise<Environment[]> {
-    requireSegments({ project, target });
-    const result = await this.client.orgRequest<ResourceDocument>("GET", withListOptions(`/${project}/${target}/environments`, opts));
+    const result = await this.client.orgRequest<ResourceDocument>("GET", withListOptions(`${pathSegments({ project, target })}/environments`, opts));
     return fromResourceList<Environment>(result?.data);
   }
 
   async get(project: string, target: string, environment: string): Promise<Environment> {
-    requireSegments({ project, target, environment });
-    const result = await this.client.orgRequest<ResourceDocument>("GET", `/${project}/${target}/${environment}`);
+    const result = await this.client.orgRequest<ResourceDocument>("GET", pathSegments({ project, target, environment }));
     return fromResource<Environment>(result?.data);
   }
 
   async create(project: string, target: string, input: EnvironmentCreateInput): Promise<Environment> {
-    requireSegments({ project, target });
-    const result = await this.client.orgRequest<ResourceDocument>("POST", `/${project}/${target}/environments`, {
+    const result = await this.client.orgRequest<ResourceDocument>("POST", `${pathSegments({ project, target })}/environments`, {
       name: input.name,
       status: input.status,
       description: input.description,
@@ -55,8 +52,7 @@ export class Environments {
   }
 
   async update(project: string, target: string, environment: string, input: EnvironmentUpdateInput): Promise<Environment> {
-    requireSegments({ project, target, environment });
-    const result = await this.client.orgRequest<ResourceDocument>("PATCH", `/${project}/${target}/${environment}`, {
+    const result = await this.client.orgRequest<ResourceDocument>("PATCH", pathSegments({ project, target, environment }), {
       name: input.name,
       status: input.status,
       description: input.description,
@@ -66,7 +62,6 @@ export class Environments {
   }
 
   async delete(project: string, target: string, environment: string): Promise<void> {
-    requireSegments({ project, target, environment });
-    await this.client.orgRequest("DELETE", `/${project}/${target}/${environment}`);
+    await this.client.orgRequest("DELETE", pathSegments({ project, target, environment }));
   }
 }

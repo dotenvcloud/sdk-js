@@ -1,4 +1,4 @@
-import { requireOrganization } from "../errors";
+import { pathSegments } from "../errors";
 import type { Client } from "../client";
 import { fromResource, fromResourceList, withListOptions } from "./jsonApi";
 import type { ListOptions, ResourceDocument } from "./jsonApi";
@@ -30,8 +30,7 @@ export class Organizations {
   }
 
   async get(id: string): Promise<Organization> {
-    requireOrganization(id);
-    const result = await this.client.request<ResourceDocument>("GET", `${PATH}/${id}`);
+    const result = await this.client.request<ResourceDocument>("GET", `${PATH}${pathSegments({ id })}`);
     return fromResource<Organization>(result?.data);
   }
 
@@ -41,13 +40,11 @@ export class Organizations {
   }
 
   async update(id: string, input: OrganizationInput): Promise<Organization> {
-    requireOrganization(id);
-    const result = await this.client.request<ResourceDocument>("PATCH", `${PATH}/${id}`, { name: input.name });
+    const result = await this.client.request<ResourceDocument>("PATCH", `${PATH}${pathSegments({ id })}`, { name: input.name });
     return fromResource<Organization>(result?.data);
   }
 
   async delete(id: string): Promise<void> {
-    requireOrganization(id);
-    await this.client.request("DELETE", `${PATH}/${id}`);
+    await this.client.request("DELETE", `${PATH}${pathSegments({ id })}`);
   }
 }

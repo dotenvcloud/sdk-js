@@ -1,5 +1,5 @@
 import type { Client } from "../client";
-import { requireSegments } from "../errors";
+import { pathSegments } from "../errors";
 import { fromResource, fromResourceList, withListOptions } from "./jsonApi";
 import type { ListOptions, ResourceDocument } from "./jsonApi";
 
@@ -31,20 +31,17 @@ export class Targets {
   constructor(private readonly client: Client) {}
 
   async list(project: string, opts: ListOptions = {}): Promise<Target[]> {
-    requireSegments({ project });
-    const result = await this.client.orgRequest<ResourceDocument>("GET", withListOptions(`/${project}/targets`, opts));
+    const result = await this.client.orgRequest<ResourceDocument>("GET", withListOptions(`${pathSegments({ project })}/targets`, opts));
     return fromResourceList<Target>(result?.data);
   }
 
   async get(project: string, target: string): Promise<Target> {
-    requireSegments({ project, target });
-    const result = await this.client.orgRequest<ResourceDocument>("GET", `/${project}/${target}`);
+    const result = await this.client.orgRequest<ResourceDocument>("GET", pathSegments({ project, target }));
     return fromResource<Target>(result?.data);
   }
 
   async create(project: string, input: TargetCreateInput): Promise<Target> {
-    requireSegments({ project });
-    const result = await this.client.orgRequest<ResourceDocument>("POST", `/${project}/targets`, {
+    const result = await this.client.orgRequest<ResourceDocument>("POST", `${pathSegments({ project })}/targets`, {
       name: input.name,
       description: input.description,
     });
@@ -52,8 +49,7 @@ export class Targets {
   }
 
   async update(project: string, target: string, input: TargetUpdateInput): Promise<Target> {
-    requireSegments({ project, target });
-    const result = await this.client.orgRequest<ResourceDocument>("PATCH", `/${project}/${target}`, {
+    const result = await this.client.orgRequest<ResourceDocument>("PATCH", pathSegments({ project, target }), {
       name: input.name,
       description: input.description,
       slug: input.slug,
@@ -62,7 +58,6 @@ export class Targets {
   }
 
   async delete(project: string, target: string): Promise<void> {
-    requireSegments({ project, target });
-    await this.client.orgRequest("DELETE", `/${project}/${target}`);
+    await this.client.orgRequest("DELETE", pathSegments({ project, target }));
   }
 }

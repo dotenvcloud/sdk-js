@@ -1,4 +1,4 @@
-import { requireOrganization } from "../errors";
+import { pathSegments, requireOrganization } from "../errors";
 import type { Client } from "../client";
 import { camelize, withListOptions } from "./jsonApi";
 import type { ListOptions } from "./jsonApi";
@@ -83,7 +83,7 @@ export class ApiKeys {
 
   private path(organization: string, keyId?: string): string {
     requireOrganization(organization);
-    const path = `/api/v1/organizations/${organization}/api-keys`;
-    return keyId ? `${path}/${keyId}` : path;
+    const path = `/api/v1/organizations${pathSegments({ organization })}/api-keys`;
+    return keyId === undefined ? path : `${path}${pathSegments({ keyId })}`;
   }
 }

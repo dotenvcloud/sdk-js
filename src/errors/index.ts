@@ -33,7 +33,7 @@ export const ErrorCodes = {
   INSUFFICIENT_PERMISSIONS: "insufficient_permissions",
   NOT_FOUND: "not_found",
   ORGANIZATION_REQUIRED: "organization_required",
-  MISSING_ARGUMENT: "missing_argument",
+  INVALID_ARGUMENT: "invalid_argument",
   REQUEST_FAILED: "request_failed",
   INVALID_RESPONSE: "invalid_response",
 } as const;
@@ -132,13 +132,28 @@ export function requireOrganization(organization: string): void {
   }
 }
 
-/** Rejects empty path segments (keyed by name) before a request is sent. */
-export function requireSegments(segments: Record<string, string>): void {
-  const missing = Object.keys(segments).filter((name) => !segments[name]);
-  if (missing.length > 0) {
-    const errors = Object.fromEntries(missing.map((name) => [name, [`${name} is required`]]));
-    throw new ValidationError(ErrorCodes.MISSING_ARGUMENT, `${missing.join(", ")} required`, {}, errors, 0);
-  }
+/** A client-side argument error, raised before a request is sent. */
+export function invalidArgument(field: string, message: string): ValidationError {
+  return new ValidationError(ErrorCodes.INVALID_ARGUMENT, message, {}, { [field]: [message] }, 0);
+}
+
+/**
+ * Joins named path segments as "/a/b", URL-encoding each one. Rejects an empty
+ * segment, "." or "..", which would address a different endpoint.
+ */
+export function pathSegments(segments: Record<string, string | number>): string {
+  return Object.entries(segments)
+    .map(([name, value]) => {
+      const segment = String(value);
+      if (segment === "") {
+        throw invalidArgument(name, `${name} is required`);
+      }
+      if (segment === "." || segment === "..") {
+        throw invalidArgument(name, `${name} must not be "." or ".."`);
+      }
+      return `/${encodeURIComponent(segment)}`;
+    })
+    .join("");
 }
 
 interface ErrorBody {

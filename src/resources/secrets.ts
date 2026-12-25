@@ -1,4 +1,5 @@
 import type { Client } from "../client";
+import { invalidArgument, pathSegments } from "../errors";
 
 export interface StoreOptions {
   target?: string;
@@ -60,16 +61,19 @@ export interface RetrievedSecrets {
 export class Secrets {
   constructor(private readonly client: Client) {}
 
-  /** environment is used only together with target. */
-  get(project: string, opts: { target?: string; environment?: string } = {}): Promise<SecretsHierarchy> {
-    let path = `/${project}`;
-    if (opts.target) {
-      path += `/${opts.target}`;
-      if (opts.environment) {
-        path += `/${opts.environment}`;
-      }
+  /** environment requires target. */
+  async get(project: string, opts: { target?: string; environment?: string } = {}): Promise<SecretsHierarchy> {
+    if (opts.environment && !opts.target) {
+      throw invalidArgument("target", "target is required with environment");
     }
-    return this.client.orgRequest("GET", `${path}/secrets`);
+    const segments: Record<string, string> = { project };
+    if (opts.target) {
+      segments.target = opts.target;
+    }
+    if (opts.environment) {
+      segments.environment = opts.environment;
+    }
+    return this.client.orgRequest("GET", `${pathSegments(segments)}/secrets`);
   }
 
   retrieve(project: string, opts: RetrieveOptions = {}): Promise<RetrievedSecrets> {

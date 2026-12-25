@@ -1,5 +1,5 @@
 import axios, { AxiosInstance, AxiosResponse } from "axios";
-import { ApiError, errorFromResponse, requireOrganization } from "./errors";
+import { ApiError, errorFromResponse, pathSegments, requireOrganization } from "./errors";
 import { retryAfterMs } from "./retryAfter";
 import { VERSION } from "./version";
 import { Secrets } from "./resources/secrets";
@@ -95,7 +95,7 @@ export class Client {
   /** Sends a request under /api/v1/{organization}. */
   async orgRequest<T = unknown>(method: string, path: string, body?: unknown): Promise<T> {
     requireOrganization(this.organization);
-    return this.request<T>(method, `/api/v1/${this.organization}${path}`, body);
+    return this.request<T>(method, `/api/v1${pathSegments({ organization: this.organization })}${path}`, body);
   }
 
   async request<T = unknown>(method: string, url: string, body?: unknown): Promise<T> {
