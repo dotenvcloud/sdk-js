@@ -89,6 +89,21 @@ export async function deriveKeyProofs(key: string, saltB64: string, iterations: 
   return { legacy, v2 };
 }
 
+const KEY_PROOF_SALT_BYTES = 16;
+
+/** A new client-managed key's proof parameters, sent as key_check, key_check_salt and key_check_iterations. */
+export interface GeneratedKeyProof {
+  salt: string;
+  proof: string;
+  iterations: number;
+}
+
+/** A fresh random salt and the matching v2 proof, for establishing a client-managed key (project create or key rotation). */
+export async function generateKeyProof(key: string): Promise<GeneratedKeyProof> {
+  const salt = bytesToBase64(webCrypto().getRandomValues(new Uint8Array(KEY_PROOF_SALT_BYTES)));
+  return { salt, proof: await deriveKeyProof(key, salt, KEY_PROOF_ITERATIONS), iterations: KEY_PROOF_ITERATIONS };
+}
+
 /** Constant-time-ish check that a key matches a stored proof in either format. */
 export async function verifyKeyProof(
   key: string,
