@@ -41,9 +41,11 @@ function bytesToBase64(bytes: Uint8Array): string {
   return btoa(bin);
 }
 
-/** key.padEnd(32, "0").slice(0, 32) — the padKey contract (char-based, ASCII keys). */
+/** The key's UTF-8 bytes, '0'-padded or truncated to exactly 32 bytes. */
 function padKey(key: string): Uint8Array<ArrayBuffer> {
-  return new TextEncoder().encode(key.padEnd(32, "0").slice(0, 32));
+  const padded = new Uint8Array(32).fill(0x30);
+  padded.set(new TextEncoder().encode(key).subarray(0, 32));
+  return padded;
 }
 
 async function pbkdf2(passwordBytes: Uint8Array<ArrayBuffer>, salt: Uint8Array<ArrayBuffer>, iterations: number): Promise<Uint8Array<ArrayBuffer>> {
@@ -146,20 +148,11 @@ function toBufferSource(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
 /** AES-256-GCM encrypt with a project key string (padded to 32 bytes). */
 export async function encryptWithProjectKey(data: string, key: string): Promise<string> {
   if (key === "") throw new Error("Project key must not be empty");
-  return encryptWithDataKey(data, padKey32(key));
+  return encryptWithDataKey(data, padKey(key));
 }
 
 /** AES-256-GCM decrypt with a project key string (padded to 32 bytes). */
 export async function decryptWithProjectKey(encryptedData: string, key: string): Promise<string> {
   if (key === "") throw new Error("Project key must not be empty");
-  return decryptWithDataKey(encryptedData, padKey32(key));
-}
-
-/** Project-key padding returns exactly 32 raw bytes for AES-256. */
-function padKey32(key: string): Uint8Array {
-  const bytes = padKey(key);
-  if (bytes.length === 32) return bytes;
-  const out = new Uint8Array(32);
-  out.set(bytes.subarray(0, 32));
-  return out;
+  return decryptWithDataKey(encryptedData, padKey(key));
 }

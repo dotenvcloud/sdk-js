@@ -23,10 +23,6 @@ describe("key proof v2 shared vectors", () => {
   test.each(vectors.cases.map((c) => [c.name, c] as const))("%s", async (_name, c) => {
     expect(b64(await deriveDataKey(c.key, vectors.salt_b64, vectors.iterations))).toBe(c.data_key_b64);
     expect(await deriveKeyProof(c.key, vectors.salt_b64, vectors.iterations)).toBe(c.proof_v2);
-  });
-
-  test("the pre-v2 proof is unchanged for ASCII keys", async () => {
-    const c = vectors.cases.find((x) => x.name === "ascii")!;
     expect(await deriveLegacyKeyProof(c.key, vectors.salt_b64, vectors.iterations)).toBe(c.proof_v1_bytes);
   });
 
