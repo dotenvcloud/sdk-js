@@ -44,14 +44,6 @@ describe("projects", () => {
     expect(sent).toEqual([{ method: "GET", url: "/api/v1/o/projects" }]);
   });
 
-  it("sends list options as the query string", async () => {
-    const { client, sent } = recordingClient(200, { data: [] });
-
-    await client.projects.list({ page: 2, perPage: 10, sort: "name", filter: { name: "api" } });
-
-    expect(sent[0]?.url).toBe("/api/v1/o/projects?page=2&per_page=10&sort=name&filter%5Bname%5D=api");
-  });
-
   it("gets a project", async () => {
     const { client, sent } = recordingClient(200, single);
 

@@ -30,8 +30,8 @@ describe("targets", () => {
   it("lists a project's targets", async () => {
     const { client, sent } = recordingClient(200, { data: [{ type: "targets", attributes }] });
 
-    await expect(client.targets.list("api", { perPage: 5 })).resolves.toEqual([target]);
-    expect(sent).toEqual([{ method: "GET", url: "/api/v1/o/api/targets?per_page=5" }]);
+    await expect(client.targets.list("api")).resolves.toEqual([target]);
+    expect(sent).toEqual([{ method: "GET", url: "/api/v1/o/api/targets" }]);
   });
 
   it("gets a target", async () => {

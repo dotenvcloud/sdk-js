@@ -1,7 +1,7 @@
 import { pathSegments } from "../errors";
 import type { Client } from "../client";
-import { fromResource, fromResourceList, withListOptions } from "./jsonApi";
-import type { ListOptions, ResourceDocument } from "./jsonApi";
+import { fromResource, fromResourceList } from "./jsonApi";
+import type { ResourceDocument } from "./jsonApi";
 
 const PATH = "/api/v1/organizations";
 
@@ -24,8 +24,8 @@ export interface OrganizationInput {
 export class Organizations {
   constructor(private readonly client: Client) {}
 
-  async list(opts: ListOptions = {}): Promise<Organization[]> {
-    const result = await this.client.request<ResourceDocument>("GET", withListOptions(PATH, opts));
+  async list(): Promise<Organization[]> {
+    const result = await this.client.request<ResourceDocument>("GET", PATH);
     return fromResourceList<Organization>(result?.data);
   }
 

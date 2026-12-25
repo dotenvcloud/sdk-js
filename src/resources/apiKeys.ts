@@ -1,7 +1,6 @@
 import { pathSegments, requireOrganization } from "../errors";
 import type { Client } from "../client";
-import { camelize, withListOptions } from "./jsonApi";
-import type { ListOptions } from "./jsonApi";
+import { camelize } from "./jsonApi";
 
 export interface ApiKey {
   id: string;
@@ -18,6 +17,11 @@ export interface PaginationMeta {
   lastPage: number;
   perPage: number;
   total: number;
+}
+
+export interface ApiKeyListOptions {
+  page?: number;
+  perPage?: number;
 }
 
 export type ApiKeyExpiration = "never" | "30days" | "60days" | "90days" | "1year" | "custom";
@@ -52,8 +56,16 @@ export interface RotatedApiKey {
 export class ApiKeys {
   constructor(private readonly client: Client) {}
 
-  async list(organization: string, opts: Pick<ListOptions, "page" | "perPage"> = {}): Promise<{ data: ApiKey[]; meta: PaginationMeta }> {
-    const result = await this.client.request<{ data?: unknown[]; meta?: unknown }>("GET", withListOptions(this.path(organization), opts));
+  async list(organization: string, opts: ApiKeyListOptions = {}): Promise<{ data: ApiKey[]; meta: PaginationMeta }> {
+    const query = new URLSearchParams();
+    if (opts.page) {
+      query.set("page", String(opts.page));
+    }
+    if (opts.perPage) {
+      query.set("per_page", String(opts.perPage));
+    }
+    const qs = query.toString();
+    const result = await this.client.request<{ data?: unknown[]; meta?: unknown }>("GET", qs ? `${this.path(organization)}?${qs}` : this.path(organization));
     return { data: (result?.data ?? []).map((key) => camelize<ApiKey>(key)), meta: camelize<PaginationMeta>(result?.meta) };
   }
 

@@ -37,6 +37,7 @@ export type {
   ApiKey,
   ApiKeyCreateInput,
   ApiKeyExpiration,
+  ApiKeyListOptions,
   ApiKeyUpdateInput,
   CreatedApiKey,
   PaginationMeta,
@@ -44,6 +45,5 @@ export type {
 } from "./resources/apiKeys";
 export { Users } from "./resources/user";
 export type { User, UserOrganization } from "./resources/user";
-export type { ListOptions } from "./resources/jsonApi";
 export * as encryption from "./encryption";
 export type { GeneratedKeyProof, KeyProofs } from "./encryption";

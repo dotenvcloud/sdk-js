@@ -1,7 +1,7 @@
 import type { Client } from "../client";
 import { pathSegments } from "../errors";
-import { fromResource, fromResourceList, withListOptions } from "./jsonApi";
-import type { ListOptions, ResourceDocument } from "./jsonApi";
+import { fromResource, fromResourceList } from "./jsonApi";
+import type { ResourceDocument } from "./jsonApi";
 
 export interface Target {
   id: string;
@@ -30,8 +30,8 @@ export interface TargetUpdateInput {
 export class Targets {
   constructor(private readonly client: Client) {}
 
-  async list(project: string, opts: ListOptions = {}): Promise<Target[]> {
-    const result = await this.client.orgRequest<ResourceDocument>("GET", withListOptions(`${pathSegments({ project })}/targets`, opts));
+  async list(project: string): Promise<Target[]> {
+    const result = await this.client.orgRequest<ResourceDocument>("GET", `${pathSegments({ project })}/targets`);
     return fromResourceList<Target>(result?.data);
   }
 

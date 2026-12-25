@@ -1,7 +1,7 @@
 import type { Client } from "../client";
 import { pathSegments } from "../errors";
-import { fromResource, fromResourceList, withListOptions } from "./jsonApi";
-import type { ListOptions, ResourceDocument } from "./jsonApi";
+import { fromResource, fromResourceList } from "./jsonApi";
+import type { ResourceDocument } from "./jsonApi";
 
 export interface Project {
   id: string;
@@ -47,8 +47,8 @@ export interface ProjectUpdateInput {
 export class Projects {
   constructor(private readonly client: Client) {}
 
-  async list(opts: ListOptions = {}): Promise<Project[]> {
-    const result = await this.client.orgRequest<ResourceDocument>("GET", withListOptions("/projects", opts));
+  async list(): Promise<Project[]> {
+    const result = await this.client.orgRequest<ResourceDocument>("GET", "/projects");
     return fromResourceList<Project>(result?.data);
   }
 
