@@ -24,7 +24,8 @@ export interface SecretsHierarchy {
     attributes: {
       encrypted: boolean;
       format: string;
-      levels: Record<string, SecretLevel>;
+      /** Absent when no level has secrets. */
+      levels?: Record<string, SecretLevel>;
     };
   };
   meta: Record<string, unknown>;

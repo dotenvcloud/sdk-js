@@ -26,6 +26,7 @@ describe("billing and permission errors", () => {
       message: "Your organization has exceeded its project limit. Please upgrade your plan to continue.",
       resource: "projects",
       upgradeUrl: "https://dotenv.cloud/o/abc/billing",
+      details: { usage: { used: 3, limit: 2 } },
     });
   });
 
@@ -36,6 +37,7 @@ describe("billing and permission errors", () => {
 
     expect(error).toBeInstanceOf(PlanLimitExceededError);
     expect((error as PlanLimitExceededError).upgradeUrl).toBeUndefined();
+    expect((error as PlanLimitExceededError).details).toEqual({ limit: 2 });
   });
 
   it("raises PaymentOverdueError with the pay link", async () => {

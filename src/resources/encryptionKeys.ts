@@ -38,10 +38,10 @@ const asNumber = (value: unknown) => (typeof value === "number" ? value : undefi
  * sent in both modes when the key has a salt.
  */
 export interface EncryptionKeyDescriptor {
-  id?: string;
   managed?: "server" | "client";
   key?: string;
   version?: number;
+  hint?: string;
   keyCheckSalt?: string;
   keyCheckIterations?: number;
   createdAt?: string;
@@ -52,7 +52,7 @@ export class EncryptionKeys {
   constructor(private readonly client: Client) {}
 
   async get(project: string): Promise<EncryptionKeyDescriptor> {
-    const result = await this.client.orgRequest<{ data?: { id?: string; attributes?: { content?: string } } }>(
+    const result = await this.client.orgRequest<{ data?: { attributes?: { content?: string } } }>(
       "GET",
       `${pathSegments({ project })}/encryption-key`,
     );
@@ -65,10 +65,10 @@ export class EncryptionKeys {
     }
 
     return {
-      id: asString(result?.data?.id),
       managed: key.managed === "server" || key.managed === "client" ? key.managed : undefined,
       key: asString(key.key),
       version: asNumber(key.version),
+      hint: asString(key.hint),
       keyCheckSalt: asString(key.key_check_salt),
       keyCheckIterations: asNumber(key.key_check_iterations),
       createdAt: asString(key.created_at),

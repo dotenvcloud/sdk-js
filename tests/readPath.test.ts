@@ -29,7 +29,7 @@ describe("secrets.get", () => {
     const result = await client.secrets.get("app");
 
     expect(urls).toEqual(["GET /api/v1/o/app/secrets"]);
-    expect(result.data.attributes.levels.project?.content).toBe("cipher");
+    expect(result.data.attributes.levels?.project?.content).toBe("cipher");
   });
 
   it("reads a target and an environment", async () => {
@@ -49,16 +49,16 @@ function keyResponse(key: Record<string, unknown>): unknown {
 describe("encryptionKeys.get", () => {
   it("returns the client-managed descriptor's proof parameters", async () => {
     const { client, urls } = recordingClient(
-      keyResponse({ managed: "client", version: 3, key_check_salt: "c2FsdA==", key_check_iterations: 600000 }),
+      keyResponse({ managed: "client", version: 3, hint: "laptop", key_check_salt: "c2FsdA==", key_check_iterations: 600000 }),
     );
 
     const descriptor = await client.encryptionKeys.get("app");
 
     expect(urls).toEqual(["GET /api/v1/o/app/encryption-key"]);
     expect(descriptor).toEqual({
-      id: "k1",
       managed: "client",
       version: 3,
+      hint: "laptop",
       keyCheckSalt: "c2FsdA==",
       keyCheckIterations: 600000,
     });
@@ -99,7 +99,7 @@ describe("secrets.get level ids", () => {
 
     const { data } = await client.secrets.get("app", { target: "web" });
 
-    expect(data.attributes.levels.project?.id).toBe(4);
-    expect(data.attributes.levels.target?.id).toBe(9);
+    expect(data.attributes.levels?.project?.id).toBe(4);
+    expect(data.attributes.levels?.target?.id).toBe(9);
   });
 });

@@ -38,14 +38,15 @@ export const ErrorCodes = {
   INVALID_RESPONSE: "invalid_response",
 } as const;
 
-/** The organization is over a plan limit or its metered API allowance (402). */
+/** The organization is over a plan limit or its metered API allowance (402); `details` holds the server's other fields, such as usage. */
 export class PlanLimitExceededError extends ApiError {
   constructor(
     message: string,
     public readonly resource?: string,
     public readonly upgradeUrl?: string,
+    details: Record<string, unknown> = {},
   ) {
-    super(ErrorCodes.PLAN_LIMIT_EXCEEDED, message, 402);
+    super(ErrorCodes.PLAN_LIMIT_EXCEEDED, message, 402, details);
     this.name = "PlanLimitExceededError";
   }
 }
@@ -183,11 +184,9 @@ export function errorFromResponse(
   const details = body?.details ?? {};
 
   if (status === 402 && code === ErrorCodes.PLAN_LIMIT_EXCEEDED) {
-    return new PlanLimitExceededError(
-      message,
-      body?.resource,
-      body?.upgrade_url,
-    );
+    const named = ["error", "message", "resource", "upgrade_url"];
+    const rest = Object.fromEntries(Object.entries(body ?? {}).filter(([field]) => !named.includes(field)));
+    return new PlanLimitExceededError(message, body?.resource, body?.upgrade_url, rest);
   }
   if (status === 402 && code === ErrorCodes.PAYMENT_OVERDUE) {
     return new PaymentOverdueError(message, body?.pay_url);
