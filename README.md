@@ -240,6 +240,7 @@ For a server-managed project, `client.secrets.retrieve(project, { action: "decry
 
 ```bash
 npm run lint
+npm run typecheck
 npm test
 npm run build
 ```
