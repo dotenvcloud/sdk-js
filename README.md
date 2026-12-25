@@ -239,7 +239,7 @@ try {
 - `invalid_response` when a successful response is not JSON.
 
 - `organization_required` (a `ValidationError` with status 0) when an organization-scoped call has no organization;
-- `invalid_argument` (a `ValidationError` with status 0) when a path argument (project, target, environment, version id, organization id, API key id) is empty, `.` or `..`, or `secrets.get` has an environment without a target. Path arguments are URL-encoded.
+- `invalid_argument` (a `ValidationError` with status 0) when a path argument (project, target, environment, organization id, API key id) is empty, `.` or `..`, or contains `/`, `\`, `?`, `#` or `%`; when a version id is not a positive integer; or when `secrets.get` has an environment without a target. Other path characters are URL-encoded.
 
 Subclasses of `ApiError` by status. Each keeps the server's `code`, so `e.code === ErrorCodes.KEY_PROOF_MISMATCH` still works on a `ValidationError`:
 

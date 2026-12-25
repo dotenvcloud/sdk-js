@@ -1,5 +1,5 @@
 import type { Client } from "../client";
-import { pathSegments } from "../errors";
+import { invalidArgument } from "../errors";
 
 export interface VersionListOptions {
   target?: string;
@@ -45,6 +45,13 @@ export interface SecretVersionContentResource {
   key?: Record<string, unknown> | null;
 }
 
+function versionPath(versionId: number | string): string {
+  if (!/^[1-9]\d*$/.test(String(versionId))) {
+    throw invalidArgument("versionId", "versionId must be a positive integer");
+  }
+  return `/${versionId}`;
+}
+
 /** Secret backup/version history. */
 export class SecretVersions {
   constructor(private readonly client: Client) {}
@@ -60,19 +67,19 @@ export class SecretVersions {
   }
 
   async get(versionId: number | string): Promise<{ data: SecretVersionContentResource }> {
-    return this.client.orgRequest("GET", `/secrets/versions${pathSegments({ versionId })}`);
+    return this.client.orgRequest("GET", `/secrets/versions${versionPath(versionId)}`);
   }
 
   /** For client-managed old-key versions, pass content + both key proofs (see deriveKeyProofs). */
   async restore(versionId: number | string, content?: string, keyProof?: string, keyProofV2?: string): Promise<{ data: unknown }> {
     const body = content != null ? { content, key_proof: keyProof, key_proof_v2: keyProofV2 } : undefined;
-    return this.client.orgRequest("POST", `/secrets/versions${pathSegments({ versionId })}/restore`, body);
+    return this.client.orgRequest("POST", `/secrets/versions${versionPath(versionId)}/restore`, body);
   }
 
   /** Pass force to delete a version the server reports as version_protected. */
   async delete(versionId: number | string, opts: { force?: boolean } = {}): Promise<void> {
     const query = opts.force ? "?force=1" : "";
-    await this.client.orgRequest("DELETE", `/secrets/versions${pathSegments({ versionId })}${query}`);
+    await this.client.orgRequest("DELETE", `/secrets/versions${versionPath(versionId)}${query}`);
   }
 
   async purgeHistory(project: string, opts: { target?: string; environment?: string; scope?: "level" | "project" } = {}): Promise<number> {

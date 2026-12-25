@@ -16,7 +16,7 @@ describe("path segment guard", () => {
     ["environments.delete", () => client.environments.delete("api", "web", "."), dots("environment")],
     ["secrets.get", () => client.secrets.get(".."), dots("project")],
     ["secrets.get without target", () => client.secrets.get("api", { environment: "production" }), { target: ["target is required with environment"] }],
-    ["secretVersions.get", () => client.secretVersions.get(".."), dots("versionId")],
+    ["secretVersions.get", () => client.secretVersions.get(".."), { versionId: ["versionId must be a positive integer"] }],
     ["encryptionKeys.rotate", () => client.encryptionKeys.rotate(""), required("project")],
     ["organizations.delete", () => client.organizations.delete(".."), dots("id")],
     ["apiKeys.delete", () => client.apiKeys.delete("01JORG", ""), required("keyId")],
@@ -30,23 +30,45 @@ describe("path segment guard", () => {
   });
 });
 
-describe("path segment encoding", () => {
-  it("cannot reach another endpoint through a segment", async () => {
-    const { client, sent } = recordingClient(204, "");
+describe("path segment characters", () => {
+  const { client, sent } = recordingClient(204, "");
+  const chars = (name: string) => ({ [name]: [`${name} must not contain /, \\, ?, # or %`] });
 
-    await client.projects.delete("../organizations/ORG");
-    await client.targets.delete("p", "a?b#c");
+  it.each([
+    ["../organizations/X", chars("project")],
+    ["app/prod", chars("project")],
+    ["app%2Fprod", chars("project")],
+    ["app\\prod", chars("project")],
+    ["app#prod", chars("project")],
+    [".", dots("project")],
+    ["", required("project")],
+  ])("rejects project %j", async (value, errors) => {
+    await expect(client.projects.delete(value as string)).rejects.toMatchObject({ code: ErrorCodes.INVALID_ARGUMENT, status: 0, errors });
+    expect(sent).toEqual([]);
+  });
+
+  it.each(["5?force=1", "0", "-1", "1.5", "..", "", "abc"])("rejects version id %j", async (versionId) => {
+    await expect(client.secretVersions.delete(versionId)).rejects.toMatchObject({
+      code: ErrorCodes.INVALID_ARGUMENT,
+      errors: { versionId: ["versionId must be a positive integer"] },
+    });
+    expect(sent).toEqual([]);
+  });
+
+  it("encodes the characters it allows", async () => {
+    await client.projects.delete("my app ü");
+    await client.secretVersions.delete(42, { force: true });
 
     expect(sent).toEqual([
-      { method: "DELETE", url: "/api/v1/o/..%2Forganizations%2FORG" },
-      { method: "DELETE", url: "/api/v1/o/p/a%3Fb%23c" },
+      { method: "DELETE", url: "/api/v1/o/my%20app%20%C3%BC" },
+      { method: "DELETE", url: "/api/v1/o/secrets/versions/42?force=1" },
     ]);
   });
 
   it("rejects a dot-segment organization", async () => {
-    const { client, sent } = recordingClient(200, {}, "..");
+    const dotted = recordingClient(200, {}, "..");
 
-    await expect(client.projects.list()).rejects.toMatchObject({ code: ErrorCodes.INVALID_ARGUMENT, errors: dots("organization") });
-    expect(sent).toEqual([]);
+    await expect(dotted.client.projects.list()).rejects.toMatchObject({ code: ErrorCodes.INVALID_ARGUMENT, errors: dots("organization") });
+    expect(dotted.sent).toEqual([]);
   });
 });

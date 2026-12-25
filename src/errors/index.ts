@@ -140,7 +140,8 @@ export function invalidArgument(field: string, message: string): ValidationError
 
 /**
  * Joins named path segments as "/a/b", URL-encoding each one. Rejects an empty
- * segment, "." or "..", which would address a different endpoint.
+ * segment, "." or "..", and any containing / \ ? # or %, which the server
+ * would decode into another path before routing.
  */
 export function pathSegments(segments: Record<string, string | number>): string {
   return Object.entries(segments)
@@ -151,6 +152,9 @@ export function pathSegments(segments: Record<string, string | number>): string 
       }
       if (segment === "." || segment === "..") {
         throw invalidArgument(name, `${name} must not be "." or ".."`);
+      }
+      if (/[/\\?#%]/.test(segment)) {
+        throw invalidArgument(name, `${name} must not contain /, \\, ?, # or %`);
       }
       return `/${encodeURIComponent(segment)}`;
     })
