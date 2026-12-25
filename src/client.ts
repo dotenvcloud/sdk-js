@@ -1,5 +1,5 @@
 import axios, { AxiosInstance, AxiosResponse } from "axios";
-import { ApiError, ErrorCodes, ValidationError, errorFromResponse } from "./errors";
+import { ApiError, errorFromResponse, requireOrganization } from "./errors";
 import { retryAfterMs } from "./retryAfter";
 import { VERSION } from "./version";
 import { Secrets } from "./resources/secrets";
@@ -8,6 +8,9 @@ import { EncryptionKeys } from "./resources/encryptionKeys";
 import { Projects } from "./resources/projects";
 import { Targets } from "./resources/targets";
 import { Environments } from "./resources/environments";
+import { Organizations } from "./resources/organizations";
+import { ApiKeys } from "./resources/apiKeys";
+import { Users } from "./resources/user";
 
 export interface ClientOptions {
   apiKey: string;
@@ -40,13 +43,6 @@ function retryDelay(attempt: number, retryAfter?: string): number {
   return ms === undefined ? backoff : Math.min(ms, MAX_RETRY_WAIT_MS);
 }
 
-/** Rejects an empty organization before a request is sent. */
-export function requireOrganization(organization: string): void {
-  if (!organization) {
-    throw new ValidationError(ErrorCodes.ORGANIZATION_REQUIRED, "organization is required", {}, { organization: ["organization context is required"] }, 0);
-  }
-}
-
 /**
  * DotEnv API client. Speaks the same contract as the Go SDK and CLI.
  */
@@ -62,6 +58,9 @@ export class Client {
   readonly projects: Projects;
   readonly targets: Targets;
   readonly environments: Environments;
+  readonly organizations: Organizations;
+  readonly apiKeys: ApiKeys;
+  readonly user: Users;
 
   constructor(options: ClientOptions) {
     this.organization = options.organization ?? "";
@@ -88,6 +87,9 @@ export class Client {
     this.projects = new Projects(this);
     this.targets = new Targets(this);
     this.environments = new Environments(this);
+    this.organizations = new Organizations(this);
+    this.apiKeys = new ApiKeys(this);
+    this.user = new Users(this);
   }
 
   /** Sends a request under /api/v1/{organization}. */

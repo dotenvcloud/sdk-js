@@ -24,5 +24,19 @@ export { Targets } from "./resources/targets";
 export type { Target, TargetCreateInput, TargetUpdateInput } from "./resources/targets";
 export { Environments } from "./resources/environments";
 export type { Environment, EnvironmentCreateInput, EnvironmentUpdateInput } from "./resources/environments";
+export { Organizations } from "./resources/organizations";
+export type { Organization, OrganizationInput } from "./resources/organizations";
+export { ApiKeys } from "./resources/apiKeys";
+export type {
+  ApiKey,
+  ApiKeyCreateInput,
+  ApiKeyExpiration,
+  ApiKeyUpdateInput,
+  CreatedApiKey,
+  PaginationMeta,
+  RotatedApiKey,
+} from "./resources/apiKeys";
+export { Users } from "./resources/user";
+export type { User, UserOrganization } from "./resources/user";
 export type { ListOptions } from "./resources/jsonApi";
 export * as encryption from "./encryption";

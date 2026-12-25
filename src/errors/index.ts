@@ -124,6 +124,13 @@ export class RateLimitedError extends ApiError {
   }
 }
 
+/** Rejects an empty organization before a request is sent. */
+export function requireOrganization(organization: string): void {
+  if (!organization) {
+    throw new ValidationError(ErrorCodes.ORGANIZATION_REQUIRED, "organization is required", {}, { organization: ["organization context is required"] }, 0);
+  }
+}
+
 interface ErrorBody {
   error?: string;
   message?: string;
