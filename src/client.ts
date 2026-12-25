@@ -1,12 +1,21 @@
 import axios, { AxiosInstance, AxiosResponse } from "axios";
-import { ApiError, errorFromResponse } from "./errors";
+import { ApiError, errorFromResponse, pathSegments, requireOrganization } from "./errors";
+import { retryAfterMs } from "./retryAfter";
+import { VERSION } from "./version";
 import { Secrets } from "./resources/secrets";
 import { SecretVersions } from "./resources/secretVersions";
 import { EncryptionKeys } from "./resources/encryptionKeys";
+import { Projects } from "./resources/projects";
+import { Targets } from "./resources/targets";
+import { Environments } from "./resources/environments";
+import { Organizations } from "./resources/organizations";
+import { ApiKeys } from "./resources/apiKeys";
+import { Users } from "./resources/user";
 
 export interface ClientOptions {
   apiKey: string;
-  organization: string;
+  /** Organization ULID; required by every call scoped to an organization. */
+  organization?: string;
   baseUrl?: string;
   /** Request timeout in milliseconds (default 30000). */
   timeout?: number;
@@ -15,7 +24,11 @@ export interface ClientOptions {
    * error on GET, HEAD, OPTIONS, PUT or DELETE (default 3).
    */
   maxRetries?: number;
+  /** Sent as User-Agent outside browsers (default `dotenv-js-sdk/<version>`). */
+  userAgent?: string;
 }
+
+const isBrowser = typeof (globalThis as { document?: unknown }).document !== "undefined";
 
 const RETRYABLE_STATUSES = new Set([500, 502, 503, 504]);
 const IDEMPOTENT_METHODS = new Set(["GET", "HEAD", "OPTIONS", "PUT", "DELETE"]);
@@ -26,12 +39,8 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 function retryDelay(attempt: number, retryAfter?: string): number {
   const base = 1000 * 2 ** attempt;
   const backoff = Math.min(base + Math.random() * (base / 4), MAX_RETRY_WAIT_MS);
-  if (!retryAfter) {
-    return backoff;
-  }
-  const seconds = Number(retryAfter);
-  const ms = Number.isFinite(seconds) ? seconds * 1000 : Date.parse(retryAfter) - Date.now();
-  return Number.isNaN(ms) ? backoff : Math.min(Math.max(ms, 0), MAX_RETRY_WAIT_MS);
+  const ms = retryAfterMs(retryAfter);
+  return ms === undefined ? backoff : Math.min(ms, MAX_RETRY_WAIT_MS);
 }
 
 /**
@@ -46,9 +55,15 @@ export class Client {
   readonly secrets: Secrets;
   readonly secretVersions: SecretVersions;
   readonly encryptionKeys: EncryptionKeys;
+  readonly projects: Projects;
+  readonly targets: Targets;
+  readonly environments: Environments;
+  readonly organizations: Organizations;
+  readonly apiKeys: ApiKeys;
+  readonly user: Users;
 
   constructor(options: ClientOptions) {
-    this.organization = options.organization;
+    this.organization = options.organization ?? "";
     this.#apiKey = options.apiKey;
     this.maxRetries = options.maxRetries ?? 3;
     this.http = axios.create({
@@ -56,6 +71,7 @@ export class Client {
       headers: {
         Accept: "application/json",
         "X-API-Version": "1",
+        ...(isBrowser ? {} : { "User-Agent": options.userAgent ?? `dotenv-js-sdk/${VERSION}` }),
       },
       timeout: options.timeout ?? 30_000,
       validateStatus: () => true,
@@ -68,6 +84,18 @@ export class Client {
     this.secrets = new Secrets(this);
     this.secretVersions = new SecretVersions(this);
     this.encryptionKeys = new EncryptionKeys(this);
+    this.projects = new Projects(this);
+    this.targets = new Targets(this);
+    this.environments = new Environments(this);
+    this.organizations = new Organizations(this);
+    this.apiKeys = new ApiKeys(this);
+    this.user = new Users(this);
+  }
+
+  /** Sends a request under /api/v1/{organization}. */
+  async orgRequest<T = unknown>(method: string, path: string, body?: unknown): Promise<T> {
+    requireOrganization(this.organization);
+    return this.request<T>(method, `/api/v1${pathSegments({ organization: this.organization })}${path}`, body);
   }
 
   async request<T = unknown>(method: string, url: string, body?: unknown): Promise<T> {
@@ -99,7 +127,7 @@ export class Client {
 
   private result<T>(response: AxiosResponse): T {
     if (response.status >= 400) {
-      throw errorFromResponse(response.status, response.data);
+      throw errorFromResponse(response.status, response.data, response.headers);
     }
 
     if (response.status === 204 || response.data === "") {

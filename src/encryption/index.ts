@@ -1,11 +1,9 @@
 /**
- * Platform crypto contract (mirrors apps/web encryptionUtils.js / EncryptionService,
- * packages/sdk-go encryption.go). Works in browsers and Node 18+ via WebCrypto
- * (globalThis.crypto.subtle). A key is a RAW string; wire format is
- * base64(IV[12] + ciphertext + tag[16]).
+ * Platform crypto, matching the Go and PHP SDKs and the web app byte for byte.
+ * Uses WebCrypto, so it runs in browsers and Node.js 22+. A key is a raw
+ * string; ciphertext is base64(IV[12] + ciphertext + tag[16]).
  *
- * Must match the other SDKs byte-for-byte (tests/fixtures/key-proof-v2-vectors.json):
- *  - data key:  PBKDF2-HMAC-SHA256 over the RAW key (UTF-8) -> 32-byte AES key.
+ *  - data key:  PBKDF2-HMAC-SHA256 over the key's UTF-8 bytes -> 32-byte AES key.
  *  - key proof: "v2:" + base64(HMAC-SHA256(dataKey, "dotenv:key-proof:v2")).
  */
 
@@ -26,8 +24,6 @@ function normalizeIterations(iterations: number): number {
   return iterations > 0 ? iterations : KEY_PROOF_ITERATIONS;
 }
 
-// atob/btoa are global in browsers AND Node 18+ (the package's minimum engine),
-// so no Buffer fallback is needed — keeps the module truly universal.
 function base64ToBytes(b64: string): Uint8Array<ArrayBuffer> {
   const bin = atob(b64);
   const out = new Uint8Array(bin.length);
@@ -41,9 +37,11 @@ function bytesToBase64(bytes: Uint8Array): string {
   return btoa(bin);
 }
 
-/** key.padEnd(32, "0").slice(0, 32) — the padKey contract (char-based, ASCII keys). */
+/** The key's UTF-8 bytes, '0'-padded or truncated to exactly 32 bytes. */
 function padKey(key: string): Uint8Array<ArrayBuffer> {
-  return new TextEncoder().encode(key.padEnd(32, "0").slice(0, 32));
+  const padded = new Uint8Array(32).fill(0x30);
+  padded.set(new TextEncoder().encode(key).subarray(0, 32));
+  return padded;
 }
 
 async function pbkdf2(passwordBytes: Uint8Array<ArrayBuffer>, salt: Uint8Array<ArrayBuffer>, iterations: number): Promise<Uint8Array<ArrayBuffer>> {
@@ -85,6 +83,21 @@ export async function deriveKeyProofs(key: string, saltB64: string, iterations: 
     deriveKeyProof(key, saltB64, iterations),
   ]);
   return { legacy, v2 };
+}
+
+const KEY_PROOF_SALT_BYTES = 16;
+
+/** A new client-managed key's proof parameters, sent as key_check, key_check_salt and key_check_iterations. */
+export interface GeneratedKeyProof {
+  salt: string;
+  proof: string;
+  iterations: number;
+}
+
+/** A fresh random salt and the matching v2 proof, for establishing a client-managed key (project create or key rotation). */
+export async function generateKeyProof(key: string): Promise<GeneratedKeyProof> {
+  const salt = bytesToBase64(webCrypto().getRandomValues(new Uint8Array(KEY_PROOF_SALT_BYTES)));
+  return { salt, proof: await deriveKeyProof(key, salt, KEY_PROOF_ITERATIONS), iterations: KEY_PROOF_ITERATIONS };
 }
 
 /** Constant-time-ish check that a key matches a stored proof in either format. */
@@ -146,20 +159,11 @@ function toBufferSource(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
 /** AES-256-GCM encrypt with a project key string (padded to 32 bytes). */
 export async function encryptWithProjectKey(data: string, key: string): Promise<string> {
   if (key === "") throw new Error("Project key must not be empty");
-  return encryptWithDataKey(data, padKey32(key));
+  return encryptWithDataKey(data, padKey(key));
 }
 
 /** AES-256-GCM decrypt with a project key string (padded to 32 bytes). */
 export async function decryptWithProjectKey(encryptedData: string, key: string): Promise<string> {
   if (key === "") throw new Error("Project key must not be empty");
-  return decryptWithDataKey(encryptedData, padKey32(key));
-}
-
-/** Project-key padding returns exactly 32 raw bytes for AES-256. */
-function padKey32(key: string): Uint8Array {
-  const bytes = padKey(key);
-  if (bytes.length === 32) return bytes;
-  const out = new Uint8Array(32);
-  out.set(bytes.subarray(0, 32));
-  return out;
+  return decryptWithDataKey(encryptedData, padKey(key));
 }

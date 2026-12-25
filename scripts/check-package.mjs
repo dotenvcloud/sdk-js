@@ -23,16 +23,16 @@ const check = (label, ok, detail) => {
 const consumer = join(work, "consumer.mjs");
 writeFileSync(
     consumer,
-    'const sdk = await import("@dotenv/sdk");\n' +
-        'console.log(JSON.stringify({ path: import.meta.resolve("@dotenv/sdk"), client: typeof sdk.Client }));\n',
+    'const sdk = await import("@dotenvcloud/sdk");\n' +
+        'console.log(JSON.stringify({ path: import.meta.resolve("@dotenvcloud/sdk"), client: typeof sdk.Client }));\n',
 );
 const esm = JSON.parse(execFileSync(process.execPath, [consumer], { cwd: work, encoding: "utf8" }));
 check("import resolves to the ESM build", esm.path.endsWith("/dist/index.mjs"), esm.path);
 check("import exposes Client", esm.client === "function", esm.client);
 
 const require = createRequire(join(work, "consumer.cjs"));
-const cjsPath = require.resolve("@dotenv/sdk");
+const cjsPath = require.resolve("@dotenvcloud/sdk");
 check("require resolves to the CommonJS build", cjsPath.endsWith("/dist/index.cjs"), cjsPath);
-check("require exposes Client", typeof require("@dotenv/sdk").Client === "function", "Client");
+check("require exposes Client", typeof require("@dotenvcloud/sdk").Client === "function", "Client");
 
 process.exit(failures.length === 0 ? 0 : 1);

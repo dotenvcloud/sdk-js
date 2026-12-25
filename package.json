@@ -1,6 +1,6 @@
 {
-  "name": "@dotenv/sdk",
-  "version": "1.0.0",
+  "name": "@dotenvcloud/sdk",
+  "version": "1.1.0",
   "description": "Official JavaScript/TypeScript SDK for DotEnv",
   "main": "./dist/index.cjs",
   "module": "./dist/index.mjs",
@@ -26,6 +26,7 @@
     "test": "jest",
     "test:coverage": "jest --coverage",
     "lint": "eslint src tests",
+    "typecheck": "tsc --noEmit -p .",
     "format": "prettier --write \"src/**/*.ts\"",
     "prepublishOnly": "npm run build"
   },
@@ -70,5 +71,8 @@
   "bugs": {
     "url": "https://github.com/dotenvcloud/sdk-js/issues"
   },
-  "homepage": "https://github.com/dotenvcloud/sdk-js#readme"
+  "homepage": "https://github.com/dotenvcloud/sdk-js#readme",
+  "publishConfig": {
+    "access": "public"
+  }
 }

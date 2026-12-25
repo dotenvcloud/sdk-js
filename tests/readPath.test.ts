@@ -29,7 +29,7 @@ describe("secrets.get", () => {
     const result = await client.secrets.get("app");
 
     expect(urls).toEqual(["GET /api/v1/o/app/secrets"]);
-    expect(result.data.attributes.levels.project?.content).toBe("cipher");
+    expect(result.data.attributes.levels?.project?.content).toBe("cipher");
   });
 
   it("reads a target and an environment", async () => {
@@ -49,16 +49,16 @@ function keyResponse(key: Record<string, unknown>): unknown {
 describe("encryptionKeys.get", () => {
   it("returns the client-managed descriptor's proof parameters", async () => {
     const { client, urls } = recordingClient(
-      keyResponse({ managed: "client", version: 3, key_check_salt: "c2FsdA==", key_check_iterations: 600000 }),
+      keyResponse({ managed: "client", version: 3, hint: "laptop", key_check_salt: "c2FsdA==", key_check_iterations: 600000 }),
     );
 
     const descriptor = await client.encryptionKeys.get("app");
 
     expect(urls).toEqual(["GET /api/v1/o/app/encryption-key"]);
     expect(descriptor).toEqual({
-      id: "k1",
       managed: "client",
       version: 3,
+      hint: "laptop",
       keyCheckSalt: "c2FsdA==",
       keyCheckIterations: 600000,
     });
@@ -77,5 +77,29 @@ describe("encryptionKeys.get", () => {
     const { client } = recordingClient({ data: { id: "k1", attributes: { content: "not json" } } });
 
     await expect(client.encryptionKeys.get("app")).rejects.toMatchObject({ code: ErrorCodes.INVALID_RESPONSE });
+  });
+});
+
+describe("secrets.get level ids", () => {
+  it("exposes each level's secret id", async () => {
+    const { client } = recordingClient({
+      data: {
+        type: "secrets",
+        attributes: {
+          encrypted: true,
+          format: "env",
+          levels: {
+            project: { id: 4, encrypted: true, content: "c1", source: "project" },
+            target: { id: 9, encrypted: true, content: "c2", source: "target" },
+          },
+        },
+      },
+      meta: {},
+    });
+
+    const { data } = await client.secrets.get("app", { target: "web" });
+
+    expect(data.attributes.levels?.project?.id).toBe(4);
+    expect(data.attributes.levels?.target?.id).toBe(9);
   });
 });

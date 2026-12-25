@@ -2,17 +2,16 @@
 
 TypeScript client for the [DotEnv](https://dotenv.cloud) API, with the platform's client-side encryption helpers. It runs on Node.js 22+ and in browsers that provide WebCrypto. The bundled typings need TypeScript 5.7 or later.
 
-The package is not published to npm yet. Build it from source:
-
 ```bash
-npm ci
-npm run build   # dist/index.cjs (CommonJS), dist/index.mjs (ESM), dist/index.d.ts + dist/index.d.mts
+npm install @dotenvcloud/sdk
 ```
+
+The package ships CommonJS (`dist/index.cjs`), ESM (`dist/index.mjs`) and typings for both.
 
 ## Client
 
 ```typescript
-import { Client } from "@dotenv/sdk";
+import { Client } from "@dotenvcloud/sdk";
 
 const client = new Client({
   apiKey: process.env.DOTENV_API_KEY!,
@@ -20,12 +19,17 @@ const client = new Client({
   // baseUrl: "https://api.dotenv.cloud",
   // timeout: 30_000,     // request timeout in ms
   // maxRetries: 3,      // see "Retries" below
+  // userAgent: "my-app/1.0",
 });
 ```
 
 Every call returns a promise and rejects with `ApiError` on failure.
 
-**Retries** (the same policy as the Go and PHP SDKs): a 429 is retried for any method, honouring `Retry-After` up to 30 seconds. A 500/502/503/504 or a network error is retried only for GET, HEAD, OPTIONS, PUT and DELETE, never POST or PATCH, with exponential backoff (1s, 2s, 4s, plus jitter). Up to 3 retries; `maxRetries: 0` turns them off.
+`organization` is needed by every call under `/api/v1/{org}/...`. Such a call rejects with a `ValidationError` (`organization_required`) before anything is sent when it is empty. `client.user`, `client.organizations` and `client.apiKeys` do not use it, so a client without one can list the organizations first.
+
+Outside browsers each request sends `User-Agent: dotenv-js-sdk/<version>`; `userAgent` replaces it. Browsers do not let scripts set that header.
+
+**Retries** (the Go SDK's policy): a 429 is retried for any method, honouring `Retry-After` up to 30 seconds. A 500/502/503/504 or a network error is retried only for GET, HEAD, OPTIONS, PUT and DELETE, never POST or PATCH, with exponential backoff (1s, 2s, 4s, plus jitter). This SDK also honours `Retry-After` on a retried 5xx. Up to 3 retries; `maxRetries: 0` turns them off. A DELETE retried after a network error can reject with `NotFoundError` when the first attempt already deleted the resource.
 
 ## Resources
 
@@ -34,10 +38,15 @@ Every call returns a promise and rejects with `ApiError` on failure.
 | Method                                                                                  | Request                                                                                       |
 | --------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
 | `get(project, { target?, environment? })`                                               | `GET /api/v1/{org}/{project}[/{target}[/{environment}]]/secrets`, each level's stored content |
+| `retrieve(project, { target?, environment?, action?, merge? })`                         | `POST /api/v1/{org}/secrets/retrieve`                                                         |
 | `store(project, content, { target?, environment?, keyProof?, keyProofV2?, noBackup? })` | `POST /api/v1/{org}/secrets/store`                                                            |
 | `delete(project, { target?, environment?, noBackup? })`                                 | `POST /api/v1/{org}/secrets/delete`                                                           |
 
+`environment` requires `target`. Each level in `data.attributes.levels` (absent when no level has secrets) has `content`, `encrypted`, `source` and its secret `id`.
+
 `content` is the level's content as stored. For client-managed projects, encrypt it first (see Encryption) and pass the key proofs.
+
+`retrieve` takes `action` `"read"` (the default: each level as stored), `"decrypt"` (the server decrypts a server-managed project's levels) or `"key:retrieve"` (the key descriptor as `content`). With `"decrypt"`, `merge: true` returns the levels merged into `data.attributes.content`, and `merge: "both"` returns the merged content and the levels.
 
 ### `client.secretVersions`
 
@@ -53,18 +62,167 @@ Listed versions carry `locked: true` when they are outside the plan's history re
 
 ### `client.encryptionKeys`
 
-| Method                                                        | Request                                                                                                                            |
-| ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `get(project)`                                                | `GET /api/v1/{org}/{project}/encryption-key`: the key (server-managed) or `keyCheckSalt` and `keyCheckIterations` (client-managed) |
-| `history(project)`                                            | `GET /api/v1/{org}/{project}/encryption-key/history`                                                                               |
-| `rotate(project, historyPolicy?)`                             | `POST /api/v1/{org}/{project}/encryption-key/rotate` (`"keep"` or `"re_encrypt"`)                                                  |
-| `pendingReencrypt(project, limit = 50)`                       | `POST /api/v1/{org}/{project}/secrets/re-encrypt-history/pending`                                                                  |
-| `submitReencrypted(project, versions, keyProof, keyProofV2?)` | `POST /api/v1/{org}/{project}/secrets/re-encrypt-history`                                                                          |
+| Method                                                        | Request                                                                                                                                         |
+| ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `get(project)`                                                | `GET /api/v1/{org}/{project}/encryption-key`: `keyCheckSalt` and `keyCheckIterations` in both modes, plus `key` when server-managed, and `hint` |
+| `history(project)`                                            | `GET /api/v1/{org}/{project}/encryption-key/history`                                                                                            |
+| `rotate(project, historyPolicy?)`                             | `POST /api/v1/{org}/{project}/encryption-key/rotate` (`"keep"` or `"re_encrypt"`)                                                               |
+| `pendingReencrypt(project, limit = 50)`                       | `POST /api/v1/{org}/{project}/secrets/re-encrypt-history/pending`                                                                               |
+| `submitReencrypted(project, versions, keyProof, keyProofV2?)` | `POST /api/v1/{org}/{project}/secrets/re-encrypt-history`                                                                                       |
+| `rotateClientKeys(project, input)`                            | `POST /api/v1/{org}/{project}/secrets/rotate-client-keys`                                                                                       |
+
+`rotateClientKeys` rotates a client-managed key. Send **every** secret in the project, re-encrypted under the new key, with the new key's proof. The server rejects an incomplete set with a `ValidationError` on `secrets` and changes nothing. Older servers rotated only the secrets sent and left the rest under the old key, which the new descriptor no longer describes. Collect the levels of the project, each target and each environment, keyed by secret `id` (the project level comes back on every call):
+
+```typescript
+import { encryption, type SecretLevel } from "@dotenvcloud/sdk";
+
+const project = "my-project";
+const levels = new Map<number, SecretLevel>();
+const collect = async (
+  opts: { target?: string; environment?: string } = {},
+) => {
+  const { data } = await client.secrets.get(project, opts);
+  for (const level of Object.values(data.attributes.levels ?? {})) {
+    if (level.id !== undefined) {
+      levels.set(level.id, level);
+    }
+  }
+};
+await collect();
+for (const target of await client.targets.list(project)) {
+  await collect({ target: target.slug });
+  for (const environment of await client.environments.list(
+    project,
+    target.slug,
+  )) {
+    await collect({ target: target.slug, environment: environment.slug });
+  }
+}
+
+const old = await client.encryptionKeys.get(project);
+const oldKey = await encryption.deriveDataKey(
+  oldClientKey,
+  old.keyCheckSalt!,
+  old.keyCheckIterations!,
+);
+const next = await encryption.generateKeyProof(newClientKey);
+const newKey = await encryption.deriveDataKey(
+  newClientKey,
+  next.salt,
+  next.iterations,
+);
+
+const secrets = await Promise.all(
+  [...levels].map(async ([id, level]) => ({
+    id,
+    content: await encryption.encryptWithDataKey(
+      await encryption.decryptWithDataKey(level.content, oldKey),
+      newKey,
+    ),
+  })),
+);
+
+await client.encryptionKeys.rotateClientKeys(project, {
+  secrets,
+  keyCheck: next.proof,
+  keyCheckSalt: next.salt,
+  keyCheckIterations: next.iterations,
+  historyPolicy: "keep", // or "re_encrypt", then drive pendingReencrypt / submitReencrypted
+});
+```
+
+It resolves to `{ count, newKeyVersion, historyPolicy, reencryptProgressId }`.
+
+### `client.projects`
+
+| Method                   | Request                          |
+| ------------------------ | -------------------------------- |
+| `list()`                 | `GET /api/v1/{org}/projects`     |
+| `get(project)`           | `GET /api/v1/{org}/{project}`    |
+| `create(input)`          | `POST /api/v1/{org}/projects`    |
+| `update(project, input)` | `PATCH /api/v1/{org}/{project}`  |
+| `delete(project)`        | `DELETE /api/v1/{org}/{project}` |
+
+`create` takes `name` and optionally `description`, `secretFormat` (`env`, `json`, `yaml` or `text`) and `storageMode`. With no `storageMode` the project is server-managed and the server generates its key (`encryptionKey` supplies one instead). A client-managed project (`storageMode: "client"`) needs `keyCheck`, `keyCheckSalt` and `keyCheckIterations`, the proof of your key. `encryption.generateKeyProof` makes them:
+
+```typescript
+import { encryption } from "@dotenvcloud/sdk";
+
+const { salt, proof, iterations } =
+  await encryption.generateKeyProof(clientKey);
+await client.projects.create({
+  name: "my-project",
+  storageMode: "client",
+  keyCheck: proof,
+  keyCheckSalt: salt,
+  keyCheckIterations: iterations,
+});
+```
+
+`update` sends only the fields you pass: `name`, `description`, `slug`.
+
+Projects, targets and environments resolve to camelCase objects with a string `id`, for example `{ id, name, slug, description, secretFormat, targetCount, createdAt, ... }`.
+
+### `client.targets`
+
+| Method                           | Request                                   |
+| -------------------------------- | ----------------------------------------- |
+| `list(project)`                  | `GET /api/v1/{org}/{project}/targets`     |
+| `get(project, target)`           | `GET /api/v1/{org}/{project}/{target}`    |
+| `create(project, input)`         | `POST /api/v1/{org}/{project}/targets`    |
+| `update(project, target, input)` | `PATCH /api/v1/{org}/{project}/{target}`  |
+| `delete(project, target)`        | `DELETE /api/v1/{org}/{project}/{target}` |
+
+`create` takes `name` and `description?`; `update` takes any of `name`, `description`, `slug`.
+
+### `client.environments`
+
+| Method                                        | Request                                                 |
+| --------------------------------------------- | ------------------------------------------------------- |
+| `list(project, target)`                       | `GET /api/v1/{org}/{project}/{target}/environments`     |
+| `get(project, target, environment)`           | `GET /api/v1/{org}/{project}/{target}/{environment}`    |
+| `create(project, target, input)`              | `POST /api/v1/{org}/{project}/{target}/environments`    |
+| `update(project, target, environment, input)` | `PATCH /api/v1/{org}/{project}/{target}/{environment}`  |
+| `delete(project, target, environment)`        | `DELETE /api/v1/{org}/{project}/{target}/{environment}` |
+
+`create` takes `name`, `status?` and `description?`; `update` takes any of `name`, `status`, `description`, `slug`.
+
+### `client.organizations`
+
+| Method                 | Request                             |
+| ---------------------- | ----------------------------------- |
+| `list()`               | `GET /api/v1/organizations`         |
+| `get(id)`              | `GET /api/v1/organizations/{id}`    |
+| `create({ name })`     | `POST /api/v1/organizations`        |
+| `update(id, { name })` | `PATCH /api/v1/organizations/{id}`  |
+| `delete(id)`           | `DELETE /api/v1/organizations/{id}` |
+
+`id` is the organization's ULID. An organization API key lists only its own organization; a user token lists all of the user's.
+
+### `client.apiKeys`
+
+| Method                           | Request                                                 |
+| -------------------------------- | ------------------------------------------------------- |
+| `list(org, { page?, perPage? })` | `GET /api/v1/organizations/{org}/api-keys`              |
+| `create(org, input)`             | `POST /api/v1/organizations/{org}/api-keys`             |
+| `update(org, keyId, { name })`   | `PUT /api/v1/organizations/{org}/api-keys/{id}`         |
+| `rotate(org, keyId)`             | `POST /api/v1/organizations/{org}/api-keys/{id}/rotate` |
+| `delete(org, keyId)`             | `DELETE /api/v1/organizations/{org}/api-keys/{id}`      |
+
+`org` is the organization's ULID. `list` resolves to `{ data, meta }`, where `meta` has `currentPage`, `lastPage`, `perPage` and `total`. `create` takes `name`, `abilities` (permission names, or `["*"]`) and optionally `expiration` (`never`, `30days`, `60days`, `90days`, `1year`) or `expiresAt` (a date, sent as a custom expiry). `create` resolves to `{ token, name, abilities, expiresAt }` and `rotate` to `{ token, key }`. Those are the only times the full token is returned.
+
+### `client.user`
+
+| Method  | Request            |
+| ------- | ------------------ |
+| `get()` | `GET /api/v1/user` |
+
+Resolves to `{ user, organizations }`: `user` is `{ id, name, email, isVerified, createdAt, updatedAt }`, and each organization is `{ id, ulid, name, slug, role }`. With an organization API key, `user` is the user who created the key.
 
 ## Errors
 
 ```typescript
-import { ApiError, ErrorCodes } from "@dotenv/sdk";
+import { ApiError, ErrorCodes } from "@dotenvcloud/sdk";
 
 try {
   await client.secretVersions.get("42");
@@ -80,41 +238,89 @@ try {
 - `request_failed` when the request could not be sent;
 - `invalid_response` when a successful response is not JSON.
 
-Three subclasses of `ApiError` carry extra fields:
+- `organization_required` (a `ValidationError` with status 0) when an organization-scoped call has no organization;
+- `invalid_argument` (a `ValidationError` with status 0) when a path argument (project, target, environment, organization id, API key id) is empty, `.` or `..`, or contains `/`, `\`, `?`, `#` or `%`; when a version id is not a positive integer; or when `secrets.get` has an environment without a target. Other path characters are URL-encoded.
 
+Subclasses of `ApiError` by status. Each keeps the server's `code`, so `e.code === ErrorCodes.KEY_PROOF_MISMATCH` still works on a `ValidationError`:
+
+- `UnauthorizedError` (any 401): the API key or token is missing, invalid or expired;
 - `PlanLimitExceededError` (402 `plan_limit_exceeded`): `resource` and `upgradeUrl`, each set when the server sends it;
 - `PaymentOverdueError` (402 `payment_overdue`): `payUrl`, the link to the overdue invoice;
-- `ForbiddenError` (any 403): `requiredPermission`, the permission the request needs, when the server sends it.
+- `ForbiddenError` (any 403): `requiredPermission`, the permission the request needs, when the server sends it;
+- `NotFoundError` (any 404);
+- `ConflictError` (any 409);
+- `ValidationError` (any 422): `errors`, the field messages keyed by field (`{ name: ["The name field is required."] }`), empty when the server sends none;
+- `RateLimitedError` (a 429 after the retries): `retryAfter`, the seconds from the `Retry-After` header, when the server sends it.
+
+```typescript
+import { ValidationError } from "@dotenvcloud/sdk";
+
+try {
+  await client.projects.create({ name: "" });
+} catch (e) {
+  if (e instanceof ValidationError) {
+    console.log(e.errors.name);
+  }
+}
+```
 
 ## Encryption
 
 `encryption` exports the platform's AES-256-GCM helpers, using WebCrypto. Ciphertext is `base64(IV[12] + ciphertext + tag[16])`.
 
+Content is encrypted the same way in both storage modes. Only the key differs: a server-managed project's key is `key` in its descriptor, and a client-managed project's key is yours and never reaches the server. When the descriptor has a `keyCheckSalt` (sent in both modes), the content is encrypted with a data key derived from the key by PBKDF2. Without a salt, it uses the key itself (`encryptWithProjectKey` / `decryptWithProjectKey`).
+
 ```typescript
-import { encryption } from "@dotenv/sdk";
+import { encryption } from "@dotenvcloud/sdk";
 
-const dataKey = await encryption.deriveDataKey(clientKey, saltB64, iterations);
+const desc = await client.encryptionKeys.get("my-project");
+const key = desc.managed === "server" ? desc.key! : clientKey;
+
+async function decrypt(ciphertext: string): Promise<string> {
+  if (!desc.keyCheckSalt) {
+    return encryption.decryptWithProjectKey(ciphertext, key);
+  }
+  const dataKey = await encryption.deriveDataKey(
+    key,
+    desc.keyCheckSalt,
+    desc.keyCheckIterations!,
+  );
+  return encryption.decryptWithDataKey(ciphertext, dataKey);
+}
+
+const { data } = await client.secrets.get("my-project");
+const level = data.attributes.levels?.project;
+const plaintext = level ? await decrypt(level.content) : "";
+```
+
+To write, encrypt with the same data key. A client-managed project also needs the key proofs:
+
+```typescript
+const dataKey = await encryption.deriveDataKey(
+  clientKey,
+  desc.keyCheckSalt!,
+  desc.keyCheckIterations!,
+);
 const ciphertext = await encryption.encryptWithDataKey(content, dataKey);
-const plaintext = await encryption.decryptWithDataKey(ciphertext, dataKey);
 
-const proofs = await encryption.deriveKeyProofs(clientKey, saltB64, iterations);
+const proofs = await encryption.deriveKeyProofs(
+  clientKey,
+  desc.keyCheckSalt!,
+  desc.keyCheckIterations!,
+);
 await client.secrets.store("my-project", ciphertext, {
   keyProof: proofs.legacy,
   keyProofV2: proofs.v2,
 });
 ```
 
-The salt and iteration count come from the project's encryption-key descriptor:
-
-```typescript
-const { keyCheckSalt, keyCheckIterations } =
-  await client.encryptionKeys.get("my-project");
-```
+For a server-managed project, `client.secrets.retrieve(project, { action: "decrypt", merge: true })` has the server decrypt and merge the levels instead.
 
 ## Development
 
 ```bash
 npm run lint
+npm run typecheck
 npm test
 npm run build
 ```

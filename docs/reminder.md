@@ -11,9 +11,9 @@
 - Avoid 'any' type - use 'unknown' or generics
 
 ## Dual Environment Support
-- Works in Node.js (14+) AND browsers
+- Works in Node.js (22+) AND browsers
 - Conditional imports for Node-specific features
-- Universal fetch API (node-fetch polyfill)
+- HTTP through axios (the only runtime dependency)
 - Separate entry points if needed
 
 ## SDK Architecture
@@ -31,4 +31,4 @@
 ## Error Handling
 - Custom error classes extending Error
 - Preserve stack traces
-- Include request ID for API errors
+- Map HTTP statuses to ApiError subclasses that keep the server code

@@ -1,23 +1,47 @@
 import type { Client } from "../client";
-import { ApiError } from "../errors";
+import { ApiError, pathSegments } from "../errors";
+import { camelize } from "./jsonApi";
 
 export interface ReencryptedVersion {
   id: number;
   content: string;
 }
 
+/** A current secret re-encrypted under the new client key. */
+export interface RotatedSecret {
+  id: number | string;
+  content: string;
+}
+
+/** The re-encrypted secrets and the new key's proof (see encryption.generateKeyProof). */
+export interface ClientKeyRotationInput {
+  secrets: RotatedSecret[];
+  keyCheck: string;
+  keyCheckSalt: string;
+  keyCheckIterations: number;
+  historyPolicy?: "keep" | "re_encrypt";
+}
+
+export interface ClientKeyRotation {
+  count: number;
+  newKeyVersion: number | string;
+  historyPolicy: string;
+  reencryptProgressId: number | string | null;
+}
+
 const asString = (value: unknown) => (typeof value === "string" ? value : undefined);
 const asNumber = (value: unknown) => (typeof value === "number" ? value : undefined);
 
 /**
- * A project's active key descriptor. Server-managed projects carry the key;
- * client-managed ones carry only the proof parameters.
+ * A project's active key descriptor. Server-managed projects also carry the
+ * key; client-managed ones never do. keyCheckSalt and keyCheckIterations are
+ * sent in both modes when the key has a salt.
  */
 export interface EncryptionKeyDescriptor {
-  id?: string;
   managed?: "server" | "client";
   key?: string;
   version?: number;
+  hint?: string;
   keyCheckSalt?: string;
   keyCheckIterations?: number;
   createdAt?: string;
@@ -28,9 +52,9 @@ export class EncryptionKeys {
   constructor(private readonly client: Client) {}
 
   async get(project: string): Promise<EncryptionKeyDescriptor> {
-    const result = await this.client.request<{ data?: { id?: string; attributes?: { content?: string } } }>(
+    const result = await this.client.orgRequest<{ data?: { attributes?: { content?: string } } }>(
       "GET",
-      `/api/v1/${this.client.organization}/${project}/encryption-key`,
+      `${pathSegments({ project })}/encryption-key`,
     );
 
     let key: Record<string, unknown>;
@@ -41,10 +65,10 @@ export class EncryptionKeys {
     }
 
     return {
-      id: asString(result?.data?.id),
       managed: key.managed === "server" || key.managed === "client" ? key.managed : undefined,
       key: asString(key.key),
       version: asNumber(key.version),
+      hint: asString(key.hint),
       keyCheckSalt: asString(key.key_check_salt),
       keyCheckIterations: asNumber(key.key_check_iterations),
       createdAt: asString(key.created_at),
@@ -52,24 +76,33 @@ export class EncryptionKeys {
   }
 
   async history(project: string): Promise<unknown[]> {
-    const result = await this.client.request<{ data: unknown[] }>(
-      "GET",
-      `/api/v1/${this.client.organization}/${project}/encryption-key/history`,
-    );
+    const result = await this.client.orgRequest<{ data: unknown[] }>("GET", `${pathSegments({ project })}/encryption-key/history`);
     return result?.data ?? [];
   }
 
-  rotate(project: string, historyPolicy?: "keep" | "re_encrypt"): Promise<{ data: unknown }> {
+  async rotate(project: string, historyPolicy?: "keep" | "re_encrypt"): Promise<{ data: unknown }> {
     const body = historyPolicy ? { history_policy: historyPolicy } : undefined;
-    return this.client.request("POST", `/api/v1/${this.client.organization}/${project}/encryption-key/rotate`, body);
+    return this.client.orgRequest("POST", `${pathSegments({ project })}/encryption-key/rotate`, body);
   }
 
-  pendingReencrypt(project: string, limit = 50): Promise<{ data: unknown[]; meta: { remaining: number } }> {
-    return this.client.request("POST", `/api/v1/${this.client.organization}/${project}/secrets/re-encrypt-history/pending`, { limit });
+  /** Rotates a client-managed key; "re_encrypt" also queues history for pendingReencrypt / submitReencrypted. */
+  async rotateClientKeys(project: string, input: ClientKeyRotationInput): Promise<ClientKeyRotation> {
+    const result = await this.client.orgRequest<{ data?: unknown }>("POST", `${pathSegments({ project })}/secrets/rotate-client-keys`, {
+      secrets: input.secrets,
+      key_check: input.keyCheck,
+      key_check_salt: input.keyCheckSalt,
+      key_check_iterations: input.keyCheckIterations,
+      history_policy: input.historyPolicy,
+    });
+    return camelize<ClientKeyRotation>(result?.data);
   }
 
-  submitReencrypted(project: string, versions: ReencryptedVersion[], keyProof: string, keyProofV2?: string): Promise<{ data: { updated: number; remaining: number } }> {
-    return this.client.request("POST", `/api/v1/${this.client.organization}/${project}/secrets/re-encrypt-history`, {
+  async pendingReencrypt(project: string, limit = 50): Promise<{ data: unknown[]; meta: { remaining: number } }> {
+    return this.client.orgRequest("POST", `${pathSegments({ project })}/secrets/re-encrypt-history/pending`, { limit });
+  }
+
+  async submitReencrypted(project: string, versions: ReencryptedVersion[], keyProof: string, keyProofV2?: string): Promise<{ data: { updated: number; remaining: number } }> {
+    return this.client.orgRequest("POST", `${pathSegments({ project })}/secrets/re-encrypt-history`, {
       versions,
       key_proof: keyProof,
       key_proof_v2: keyProofV2,
