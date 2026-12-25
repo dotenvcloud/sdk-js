@@ -1,6 +1,6 @@
 {
   "name": "@dotenvcloud/sdk",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Official JavaScript/TypeScript SDK for DotEnv",
   "main": "./dist/index.cjs",
   "module": "./dist/index.mjs",
