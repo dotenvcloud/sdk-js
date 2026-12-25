@@ -1,11 +1,9 @@
 /**
- * Platform crypto contract (mirrors apps/web encryptionUtils.js / EncryptionService,
- * packages/sdk-go encryption.go). Works in browsers and Node 18+ via WebCrypto
- * (globalThis.crypto.subtle). A key is a RAW string; wire format is
- * base64(IV[12] + ciphertext + tag[16]).
+ * Platform crypto, matching the Go and PHP SDKs and the web app byte for byte.
+ * Uses WebCrypto, so it runs in browsers and Node.js 22+. A key is a raw
+ * string; ciphertext is base64(IV[12] + ciphertext + tag[16]).
  *
- * Must match the other SDKs byte-for-byte (tests/fixtures/key-proof-v2-vectors.json):
- *  - data key:  PBKDF2-HMAC-SHA256 over the RAW key (UTF-8) -> 32-byte AES key.
+ *  - data key:  PBKDF2-HMAC-SHA256 over the key's UTF-8 bytes -> 32-byte AES key.
  *  - key proof: "v2:" + base64(HMAC-SHA256(dataKey, "dotenv:key-proof:v2")).
  */
 
@@ -26,8 +24,6 @@ function normalizeIterations(iterations: number): number {
   return iterations > 0 ? iterations : KEY_PROOF_ITERATIONS;
 }
 
-// atob/btoa are global in browsers AND Node 18+ (the package's minimum engine),
-// so no Buffer fallback is needed — keeps the module truly universal.
 function base64ToBytes(b64: string): Uint8Array<ArrayBuffer> {
   const bin = atob(b64);
   const out = new Uint8Array(bin.length);
