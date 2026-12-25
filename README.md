@@ -44,7 +44,7 @@ Outside browsers each request sends `User-Agent: dotenv-js-sdk/<version>`; `user
 
 `environment` requires `target`. Each level in `data.attributes.levels` (absent when no level has secrets) has `content`, `encrypted`, `source` and its secret `id`.
 
-`content` is the level's content as stored. For client-managed projects, encrypt it first (see Encryption) and pass the key proofs.
+`content` is the level's content as stored. For client-managed projects, encrypt it first (see Encryption) and pass the key proofs. `store` returns the level written as `data.level`, its slug as `data.source` and the stored size as `data.bytes`.
 
 `retrieve` takes `action` `"read"` (the default: each level as stored), `"decrypt"` (the server decrypts a server-managed project's levels) or `"key:retrieve"` (the key descriptor as `content`). With `"decrypt"`, `merge: true` returns the levels merged into `data.attributes.content`, and `merge: "both"` returns the merged content and the levels.
 

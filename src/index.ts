@@ -13,7 +13,7 @@ export {
   ValidationError,
 } from "./errors";
 export { Secrets } from "./resources/secrets";
-export type { RetrievedSecrets, RetrieveOptions, SecretLevel, SecretsHierarchy, StoreOptions } from "./resources/secrets";
+export type { RetrievedSecrets, RetrieveOptions, SecretLevel, SecretsHierarchy, StoredSecrets, StoreOptions } from "./resources/secrets";
 export { SecretVersions } from "./resources/secretVersions";
 export type { VersionListOptions, SecretVersionAttributes, SecretVersionResource, SecretVersionContentResource } from "./resources/secretVersions";
 export { EncryptionKeys } from "./resources/encryptionKeys";
