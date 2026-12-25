@@ -27,6 +27,33 @@ export interface SecretsHierarchy {
   meta: Record<string, unknown>;
 }
 
+/**
+ * `action` defaults to "read" (each level as stored). "decrypt" has the server
+ * decrypt server-managed levels; `merge` then returns them merged into one
+ * `content` (true) or both merged and per level ("both"). "key:retrieve"
+ * returns the project's key descriptor as `content`.
+ */
+export interface RetrieveOptions {
+  target?: string;
+  environment?: string;
+  action?: "read" | "decrypt" | "key:retrieve";
+  merge?: boolean | "both";
+}
+
+/** The response of POST .../secrets/retrieve. */
+export interface RetrievedSecrets {
+  data: {
+    type: string;
+    attributes: {
+      encrypted: boolean;
+      format: string;
+      content?: string;
+      levels?: Record<string, SecretLevel>;
+    };
+  };
+  meta: Record<string, unknown>;
+}
+
 /** Per-level encrypted secrets blob. */
 export class Secrets {
   constructor(private readonly client: Client) {}
@@ -41,6 +68,16 @@ export class Secrets {
       }
     }
     return this.client.orgRequest("GET", `${path}/secrets`);
+  }
+
+  retrieve(project: string, opts: RetrieveOptions = {}): Promise<RetrievedSecrets> {
+    return this.client.orgRequest("POST", "/secrets/retrieve", {
+      project,
+      target: opts.target,
+      environment: opts.environment,
+      action: opts.action ?? "read",
+      merge: opts.merge === undefined ? undefined : String(opts.merge),
+    });
   }
 
   store(project: string, content: string, opts: StoreOptions = {}): Promise<{ data: unknown }> {
