@@ -67,6 +67,32 @@ Listed versions carry `locked: true` when they are outside the plan's history re
 | `rotate(project, historyPolicy?)`                             | `POST /api/v1/{org}/{project}/encryption-key/rotate` (`"keep"` or `"re_encrypt"`)                                                   |
 | `pendingReencrypt(project, limit = 50)`                       | `POST /api/v1/{org}/{project}/secrets/re-encrypt-history/pending`                                                                   |
 | `submitReencrypted(project, versions, keyProof, keyProofV2?)` | `POST /api/v1/{org}/{project}/secrets/re-encrypt-history`                                                                           |
+| `rotateClientKeys(project, input)`                            | `POST /api/v1/{org}/{project}/secrets/rotate-client-keys`                                                                           |
+
+`rotateClientKeys` rotates a client-managed key. Re-encrypt each current secret under the new key, then send them with the new key's proof:
+
+```typescript
+const next = await encryption.generateKeyProof(newClientKey);
+const dataKey = await encryption.deriveDataKey(
+  newClientKey,
+  next.salt,
+  next.iterations,
+);
+await client.encryptionKeys.rotateClientKeys("my-project", {
+  secrets: [
+    {
+      id: secretId,
+      content: await encryption.encryptWithDataKey(plaintext, dataKey),
+    },
+  ],
+  keyCheck: next.proof,
+  keyCheckSalt: next.salt,
+  keyCheckIterations: next.iterations,
+  historyPolicy: "keep", // or "re_encrypt", then drive pendingReencrypt / submitReencrypted
+});
+```
+
+It resolves to `{ count, newKeyVersion, historyPolicy, reencryptProgressId }`.
 
 ### `client.projects`
 
@@ -78,21 +104,23 @@ Listed versions carry `locked: true` when they are outside the plan's history re
 | `update(project, input)` | `PATCH /api/v1/{org}/{project}`  |
 | `delete(project)`        | `DELETE /api/v1/{org}/{project}` |
 
-`create` takes `name` and optionally `description`, `secretFormat` (`env`, `json`, `yaml` or `text`) and `storageMode`. With no `storageMode` the project is server-managed and the server generates its key (`encryptionKey` supplies one instead). A client-managed project (`storageMode: "client"`) needs `keyCheck`, `keyCheckSalt` and `keyCheckIterations`, the proof of your key:
+`create` takes `name` and optionally `description`, `secretFormat` (`env`, `json`, `yaml` or `text`) and `storageMode`. With no `storageMode` the project is server-managed and the server generates its key (`encryptionKey` supplies one instead). A client-managed project (`storageMode: "client"`) needs `keyCheck`, `keyCheckSalt` and `keyCheckIterations`, the proof of your key. `encryption.generateKeyProof` makes them:
 
-````typescript
+```typescript
 import { encryption } from "@dotenvcloud/sdk";
 
-const salt = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16))));
-const iterations = encryption.KEY_PROOF_ITERATIONS;
+const { salt, proof, iterations } =
+  await encryption.generateKeyProof(clientKey);
 await client.projects.create({
   name: "my-project",
   storageMode: "client",
-  keyCheck: await encryption.deriveKeyProof(clientKey, salt, iterations),
+  keyCheck: proof,
   keyCheckSalt: salt,
   keyCheckIterations: iterations,
 });
-``` `update` sends only the fields you pass: `name`, `description`, `slug`.
+```
+
+`update` sends only the fields you pass: `name`, `description`, `slug`.
 
 Projects, targets and environments resolve to camelCase objects with a string `id`, for example `{ id, name, slug, description, secretFormat, targetCount, createdAt, ... }`.
 
@@ -166,7 +194,7 @@ try {
     // e.status === 403, e.details holds the server's details
   }
 }
-````
+```
 
 `ApiError` has `code` (the server's machine code, or `api_error`), `message`, `status` (0 for network failures) and `details`. Besides the server codes, the client raises:
 

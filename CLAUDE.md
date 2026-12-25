@@ -22,7 +22,7 @@ src/
 │   ├── jsonApi.ts         # List options, JSON:API resource mapping
 │   ├── secrets.ts         # get, retrieve, store, delete
 │   ├── secretVersions.ts  # list, get, restore, delete, purgeHistory
-│   ├── encryptionKeys.ts  # get, history, rotate, pendingReencrypt, submitReencrypted
+│   ├── encryptionKeys.ts  # get, history, rotate, rotateClientKeys, pendingReencrypt, submitReencrypted
 │   ├── projects.ts        # list, get, create, update, delete
 │   ├── targets.ts         # list, get, create, update, delete
 │   ├── environments.ts    # list, get, create, update, delete
