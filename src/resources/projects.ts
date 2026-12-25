@@ -1,4 +1,5 @@
 import type { Client } from "../client";
+import { requireSegments } from "../errors";
 import { fromResource, fromResourceList, withListOptions } from "./jsonApi";
 import type { ListOptions, ResourceDocument } from "./jsonApi";
 
@@ -52,6 +53,7 @@ export class Projects {
   }
 
   async get(project: string): Promise<Project> {
+    requireSegments({ project });
     const result = await this.client.orgRequest<ResourceDocument>("GET", `/${project}`);
     return fromResource<Project>(result?.data);
   }
@@ -72,6 +74,7 @@ export class Projects {
   }
 
   async update(project: string, input: ProjectUpdateInput): Promise<Project> {
+    requireSegments({ project });
     const result = await this.client.orgRequest<ResourceDocument>("PATCH", `/${project}`, {
       name: input.name,
       description: input.description,
@@ -81,6 +84,7 @@ export class Projects {
   }
 
   async delete(project: string): Promise<void> {
+    requireSegments({ project });
     await this.client.orgRequest("DELETE", `/${project}`);
   }
 }

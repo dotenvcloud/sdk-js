@@ -33,6 +33,7 @@ export const ErrorCodes = {
   INSUFFICIENT_PERMISSIONS: "insufficient_permissions",
   NOT_FOUND: "not_found",
   ORGANIZATION_REQUIRED: "organization_required",
+  MISSING_ARGUMENT: "missing_argument",
   REQUEST_FAILED: "request_failed",
   INVALID_RESPONSE: "invalid_response",
 } as const;
@@ -128,6 +129,15 @@ export class RateLimitedError extends ApiError {
 export function requireOrganization(organization: string): void {
   if (!organization) {
     throw new ValidationError(ErrorCodes.ORGANIZATION_REQUIRED, "organization is required", {}, { organization: ["organization context is required"] }, 0);
+  }
+}
+
+/** Rejects empty path segments (keyed by name) before a request is sent. */
+export function requireSegments(segments: Record<string, string>): void {
+  const missing = Object.keys(segments).filter((name) => !segments[name]);
+  if (missing.length > 0) {
+    const errors = Object.fromEntries(missing.map((name) => [name, [`${name} is required`]]));
+    throw new ValidationError(ErrorCodes.MISSING_ARGUMENT, `${missing.join(", ")} required`, {}, errors, 0);
   }
 }
 
