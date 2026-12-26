@@ -58,6 +58,17 @@ export interface RetrievedSecrets {
   meta: Record<string, unknown>;
 }
 
+/** The response of POST .../secrets/store: the level written and its slug as `source`. */
+export interface StoredSecrets {
+  data: {
+    type: string;
+    level: "project" | "target" | "environment";
+    source: string;
+    bytes: number;
+  };
+  message: string;
+}
+
 /** Per-level encrypted secrets blob. */
 export class Secrets {
   constructor(private readonly client: Client) {}
@@ -87,7 +98,7 @@ export class Secrets {
     });
   }
 
-  store(project: string, content: string, opts: StoreOptions = {}): Promise<{ data: unknown }> {
+  store(project: string, content: string, opts: StoreOptions = {}): Promise<StoredSecrets> {
     return this.client.orgRequest("POST", "/secrets/store", {
       project,
       target: opts.target,

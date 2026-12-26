@@ -7,7 +7,7 @@ TypeScript client for the DotEnv API plus the platform's client-side encryption 
 - TypeScript, built with Rollup to CommonJS (`dist/index.cjs`), ESM (`dist/index.mjs`) and typings (`dist/index.d.ts`, `dist/index.d.mts`), selected through the `exports` map
 - HTTP: axios (the only runtime dependency)
 - Crypto: WebCrypto (`globalThis.crypto.subtle`), so it runs in Node.js 22+ and browsers
-- Tests: Jest with ts-jest; lint: ESLint (flat config) with typescript-eslint and Prettier
+- Tests: Jest with ts-jest; `tests/browser.test.ts` runs in a browser environment (`tests/browserEnvironment.ts`: jsdom plus WebCrypto, without Node's `Buffer`); lint: ESLint (flat config) with typescript-eslint and Prettier
 
 ## Project Structure
 
