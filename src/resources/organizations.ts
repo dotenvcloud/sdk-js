@@ -9,7 +9,8 @@ const PATH = "/api/v1/organizations";
 export interface Organization {
   id: string;
   name: string;
-  slug: string;
+  /** @deprecated The API no longer sends an organization slug, so this is always undefined. Use `id`. */
+  slug?: string;
   planName: string;
   status: string;
   createdAt: string;

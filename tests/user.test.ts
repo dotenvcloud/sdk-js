@@ -17,7 +17,7 @@ describe("user", () => {
           },
           relationships: { organizations: { data: [{ type: "organizations", id: "01JORG" }] } },
         },
-        included: [{ type: "organizations", id: "01JORG", attributes: { ulid: "01JORG", name: "Acme", slug: "acme", role: "owner" } }],
+        included: [{ type: "organizations", id: "01JORG", attributes: { ulid: "01JORG", name: "Acme", role: "owner" } }],
       },
       "",
     );
@@ -31,7 +31,7 @@ describe("user", () => {
         updatedAt: "2026-01-02T00:00:00+00:00",
         isVerified: true,
       },
-      organizations: [{ id: "01JORG", ulid: "01JORG", name: "Acme", slug: "acme", role: "owner" }],
+      organizations: [{ id: "01JORG", ulid: "01JORG", name: "Acme", role: "owner" }],
     });
     expect(sent).toEqual([{ method: "GET", url: "/api/v1/user" }]);
   });

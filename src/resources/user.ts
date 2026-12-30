@@ -15,7 +15,8 @@ export interface UserOrganization {
   id: string;
   ulid: string;
   name: string;
-  slug: string;
+  /** @deprecated The API no longer sends an organization slug, so this is always undefined. Use `ulid`. */
+  slug?: string;
   role: string;
 }
 
