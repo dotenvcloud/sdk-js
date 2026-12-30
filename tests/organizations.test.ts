@@ -6,7 +6,6 @@ const resource = {
   id: "01JORG",
   attributes: {
     name: "Acme",
-    slug: "acme",
     plan_name: "free",
     status: "active",
     created_at: "2026-01-01T00:00:00+00:00",
@@ -18,7 +17,6 @@ const resource = {
 const organization = {
   id: "01JORG",
   name: "Acme",
-  slug: "acme",
   planName: "free",
   status: "active",
   createdAt: "2026-01-01T00:00:00+00:00",

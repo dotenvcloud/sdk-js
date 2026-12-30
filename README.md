@@ -217,7 +217,7 @@ Projects, targets and environments resolve to camelCase objects with a string `i
 | ------- | ------------------ |
 | `get()` | `GET /api/v1/user` |
 
-Resolves to `{ user, organizations }`: `user` is `{ id, name, email, isVerified, createdAt, updatedAt }`, and each organization is `{ id, ulid, name, slug, role }`. With an organization API key, `user` is the user who created the key.
+Resolves to `{ user, organizations }`: `user` is `{ id, name, email, isVerified, createdAt, updatedAt }`, and each organization is `{ id, ulid, name, role }`. With an organization API key, `user` is the user who created the key.
 
 ## Errors
 
