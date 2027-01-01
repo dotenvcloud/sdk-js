@@ -48,6 +48,38 @@ export interface EncryptionKeyDescriptor {
   createdAt?: string;
 }
 
+/** One key version in a project's key history (wire format). */
+export interface EncryptionKeyVersion {
+  version: string;
+  managed: "server" | "client";
+  key_check_salt: string | null;
+  key_check_iterations: number | null;
+  is_active: boolean;
+  created_at: string;
+  rotated_at: string | null;
+}
+
+/** The new key returned by rotate (wire format); key is sent only to tokens that also hold key:retrieve. */
+export interface EncryptionKeyResource {
+  type: "encryption-keys";
+  id: string;
+  attributes: {
+    managed: "server" | "client";
+    key?: string | null;
+    version: number;
+    key_check_salt?: string | null;
+    key_check_iterations?: number | null;
+    created_at: string;
+  };
+}
+
+/** A history version waiting to be re-encrypted under the current key (wire format). */
+export interface PendingReencryptVersion {
+  id: number;
+  content: string;
+  key_version: string;
+}
+
 /** Encryption key descriptor, history and re-encryption. */
 export class EncryptionKeys {
   constructor(private readonly client: Client) {}
@@ -76,12 +108,12 @@ export class EncryptionKeys {
     };
   }
 
-  async history(project: string): Promise<unknown[]> {
-    const result = await this.client.orgRequest<{ data: unknown[] }>("GET", `${pathSegments({ project })}/encryption-key/history`);
+  async history(project: string): Promise<EncryptionKeyVersion[]> {
+    const result = await this.client.orgRequest<{ data: EncryptionKeyVersion[] }>("GET", `${pathSegments({ project })}/encryption-key/history`);
     return result?.data ?? [];
   }
 
-  async rotate(project: string, historyPolicy?: "keep" | "re_encrypt"): Promise<{ data: unknown }> {
+  async rotate(project: string, historyPolicy?: "keep" | "re_encrypt"): Promise<{ message?: string; data: { key: EncryptionKeyResource } }> {
     const body = historyPolicy ? { history_policy: historyPolicy } : undefined;
     return this.client.orgRequest("POST", `${pathSegments({ project })}/encryption-key/rotate`, body);
   }
@@ -98,7 +130,7 @@ export class EncryptionKeys {
     return camelize<ClientKeyRotation>(result?.data);
   }
 
-  async pendingReencrypt(project: string, limit = 50): Promise<{ data: unknown[]; meta: { remaining: number } }> {
+  async pendingReencrypt(project: string, limit = 50): Promise<{ data: PendingReencryptVersion[]; meta: { remaining: number } }> {
     return this.client.orgRequest("POST", `${pathSegments({ project })}/secrets/re-encrypt-history/pending`, { limit });
   }
 

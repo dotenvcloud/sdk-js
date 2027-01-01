@@ -237,7 +237,7 @@ try {
 }
 ```
 
-`ApiError` has `code` (the server's machine code, or `api_error`), `message`, `status` (0 for network failures) and `details`. Besides the server codes, the client raises:
+`ApiError` has `code` (the server's machine code, or `api_error`), `message`, `status` (0 for network failures) and `details`. `ErrorCodes` has an entry for every code the server sends. Besides the server codes, the client raises:
 
 - `request_failed` when the request could not be sent;
 - `invalid_response` when a successful response is not JSON.
@@ -316,6 +316,8 @@ await client.secrets.store("my-project", ciphertext, { keyProofV2 });
 ```
 
 To encrypt or decrypt many values under one key, derive the data key once with `deriveDataKey` and use `encryptWithDataKey` / `decryptWithDataKey`, which take exactly 32 bytes. `verifyKeyProof` checks a key against a stored `v2:` proof; any other proof format never matches.
+
+Decryption rejects with a `DecryptionError` when the ciphertext is not valid base64, is shorter than an IV and a tag, or does not open under the key. `cause` holds the underlying error when there is one.
 
 Deprecated, kept for compatibility: `encryptWithProjectKey`, `decryptWithProjectKey` (use `encryptWithKey` / `decryptWithKey`), `deriveLegacyKeyProof` (the server no longer accepts this format) and `deriveKeyProofs` (returns only `v2`; `legacy` is empty; use `deriveKeyProof`).
 
