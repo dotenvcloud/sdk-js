@@ -44,7 +44,7 @@ Outside browsers each request sends `User-Agent: dotenv-js-sdk/<version>`; `user
 
 `environment` requires `target`. Each level in `data.attributes.levels` (absent when no level has secrets) has `content`, `encrypted`, `source` and its secret `id`.
 
-`content` is the level's content as stored. For client-managed projects, encrypt it first (see Encryption) and pass the key proofs. `store` returns the level written as `data.level`, its slug as `data.source` and the stored size as `data.bytes`.
+`content` is the level's content as stored. For client-managed projects, encrypt it first (see Encryption) and pass the key proof as `keyProofV2`. `keyProof` is deprecated: the SDK sends `key_proof` only when it is given. `store` returns the level written as `data.level`, its slug as `data.source` and the stored size as `data.bytes`.
 
 `retrieve` takes `action` `"read"` (the default: each level as stored), `"decrypt"` (the server decrypts a server-managed project's levels) or `"key:retrieve"` (the key descriptor as `content`). With `"decrypt"`, `merge: true` returns the levels merged into `data.attributes.content`, and `merge: "both"` returns the merged content and the levels.
 
@@ -58,18 +58,22 @@ Outside browsers each request sends `User-Agent: dotenv-js-sdk/<version>`; `user
 | `delete(versionId, { force? })`                             | `DELETE /api/v1/{org}/secrets/versions/{id}`; `force` deletes a `version_protected` version |
 | `purgeHistory(project, { target?, environment?, scope? })`  | `POST /api/v1/{org}/secrets/versions/purge`, resolves to the number purged                  |
 
+`restore` needs `content` and `keyProofV2` only for a client-managed old-key version; `keyProof` is deprecated (pass `undefined`).
+
 Listed versions carry `locked: true` when they are outside the plan's history retention. Fetching or restoring one rejects with `version_locked`.
 
 ### `client.encryptionKeys`
 
-| Method                                                        | Request                                                                                                                                         |
-| ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `get(project)`                                                | `GET /api/v1/{org}/{project}/encryption-key`: `keyCheckSalt` and `keyCheckIterations` in both modes, plus `key` when server-managed, and `hint` |
-| `history(project)`                                            | `GET /api/v1/{org}/{project}/encryption-key/history`                                                                                            |
-| `rotate(project, historyPolicy?)`                             | `POST /api/v1/{org}/{project}/encryption-key/rotate` (`"keep"` or `"re_encrypt"`)                                                               |
-| `pendingReencrypt(project, limit = 50)`                       | `POST /api/v1/{org}/{project}/secrets/re-encrypt-history/pending`                                                                               |
-| `submitReencrypted(project, versions, keyProof, keyProofV2?)` | `POST /api/v1/{org}/{project}/secrets/re-encrypt-history`                                                                                       |
-| `rotateClientKeys(project, input)`                            | `POST /api/v1/{org}/{project}/secrets/rotate-client-keys`                                                                                       |
+| Method                                                         | Request                                                                                                                                         |
+| -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `get(project)`                                                 | `GET /api/v1/{org}/{project}/encryption-key`: `keyCheckSalt` and `keyCheckIterations` in both modes, plus `key` when server-managed, and `hint` |
+| `history(project)`                                             | `GET /api/v1/{org}/{project}/encryption-key/history`                                                                                            |
+| `rotate(project, historyPolicy?)`                              | `POST /api/v1/{org}/{project}/encryption-key/rotate` (`"keep"` or `"re_encrypt"`)                                                               |
+| `pendingReencrypt(project, limit = 50)`                        | `POST /api/v1/{org}/{project}/secrets/re-encrypt-history/pending`                                                                               |
+| `submitReencrypted(project, versions, keyProof?, keyProofV2?)` | `POST /api/v1/{org}/{project}/secrets/re-encrypt-history`                                                                                       |
+| `rotateClientKeys(project, input)`                             | `POST /api/v1/{org}/{project}/secrets/rotate-client-keys`                                                                                       |
+
+`submitReencrypted` is proven by `keyProofV2`; `keyProof` is deprecated (pass `undefined`).
 
 `rotateClientKeys` rotates a client-managed key. Send **every** secret in the project, re-encrypted under the new key, with the new key's proof. The server rejects an incomplete set with a `ValidationError` on `secrets` and changes nothing. Older servers rotated only the secrets sent and left the rest under the old key, which the new descriptor no longer describes. Collect the levels of the project, each target and each environment, keyed by secret `id` (the project level comes back on every call):
 
@@ -268,7 +272,7 @@ try {
 
 `encryption` exports the platform's AES-256-GCM helpers, using WebCrypto. Ciphertext is `base64(IV[12] + ciphertext + tag[16])`.
 
-Content is encrypted the same way in both storage modes. Only the key differs: a server-managed project's key is `key` in its descriptor, and a client-managed project's key is yours and never reaches the server. When the descriptor has a `keyCheckSalt` (sent in both modes), the content is encrypted with a data key derived from the key by PBKDF2. Without a salt, it uses the key itself (`encryptWithProjectKey` / `decryptWithProjectKey`).
+Content is encrypted the same way in both storage modes. Only the key differs: a server-managed project's key is `key` in its descriptor, and a client-managed project's key is yours and never reaches the server. When the descriptor has a `keyCheckSalt` (sent in both modes), the content is encrypted with a data key derived from the key, the salt and `keyCheckIterations` by PBKDF2 (`encryptWithKey` / `decryptWithKey`). Data under a key without a salt is read with the deprecated `decryptWithLegacyProjectKey`.
 
 ```typescript
 import { encryption } from "@dotenvcloud/sdk";
@@ -278,14 +282,14 @@ const key = desc.managed === "server" ? desc.key! : clientKey;
 
 async function decrypt(ciphertext: string): Promise<string> {
   if (!desc.keyCheckSalt) {
-    return encryption.decryptWithProjectKey(ciphertext, key);
+    return encryption.decryptWithLegacyProjectKey(ciphertext, key);
   }
-  const dataKey = await encryption.deriveDataKey(
+  return encryption.decryptWithKey(
+    ciphertext,
     key,
     desc.keyCheckSalt,
     desc.keyCheckIterations!,
   );
-  return encryption.decryptWithDataKey(ciphertext, dataKey);
 }
 
 const { data } = await client.secrets.get("my-project");
@@ -293,26 +297,27 @@ const level = data.attributes.levels?.project;
 const plaintext = level ? await decrypt(level.content) : "";
 ```
 
-To write, encrypt with the same data key. A client-managed project also needs the key proofs:
+To write, encrypt the same way. A client-managed project also needs the key proof:
 
 ```typescript
-const dataKey = await encryption.deriveDataKey(
+const ciphertext = await encryption.encryptWithKey(
+  content,
   clientKey,
   desc.keyCheckSalt!,
   desc.keyCheckIterations!,
 );
-const ciphertext = await encryption.encryptWithDataKey(content, dataKey);
 
-const proofs = await encryption.deriveKeyProofs(
+const keyProofV2 = await encryption.deriveKeyProof(
   clientKey,
   desc.keyCheckSalt!,
   desc.keyCheckIterations!,
 );
-await client.secrets.store("my-project", ciphertext, {
-  keyProof: proofs.legacy,
-  keyProofV2: proofs.v2,
-});
+await client.secrets.store("my-project", ciphertext, { keyProofV2 });
 ```
+
+To encrypt or decrypt many values under one key, derive the data key once with `deriveDataKey` and use `encryptWithDataKey` / `decryptWithDataKey`, which take exactly 32 bytes. `verifyKeyProof` checks a key against a stored `v2:` proof; any other proof format never matches.
+
+Deprecated, kept for compatibility: `encryptWithProjectKey`, `decryptWithProjectKey` (use `encryptWithKey` / `decryptWithKey`), `deriveLegacyKeyProof` (the server no longer accepts this format) and `deriveKeyProofs` (returns only `v2`; `legacy` is empty; use `deriveKeyProof`).
 
 For a server-managed project, `client.secrets.retrieve(project, { action: "decrypt", merge: true })` has the server decrypt and merge the levels instead.
 

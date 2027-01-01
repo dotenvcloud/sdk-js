@@ -1,6 +1,7 @@
 import {
   deriveLegacyKeyProof,
   deriveDataKey,
+  deriveKeyProof,
   verifyKeyProof,
   encryptWithProjectKey,
   decryptWithProjectKey,
@@ -30,8 +31,14 @@ describe("encryption cross-language vectors", () => {
   });
 
   test("verifyKeyProof accepts the right key and rejects a wrong one", async () => {
-    expect(await verifyKeyProof(KEY, SALT, 600000, EXPECTED_PROOF)).toBe(true);
-    expect(await verifyKeyProof("wrong-key", SALT, 600000, EXPECTED_PROOF)).toBe(false);
+    const proof = await deriveKeyProof(KEY, SALT, 600000);
+
+    expect(await verifyKeyProof(KEY, SALT, 600000, proof)).toBe(true);
+    expect(await verifyKeyProof("wrong-key", SALT, 600000, proof)).toBe(false);
+  });
+
+  test("verifyKeyProof rejects a pre-v2 proof", async () => {
+    expect(await verifyKeyProof(KEY, SALT, 600000, EXPECTED_PROOF)).toBe(false);
   });
 
   test("project key round-trips", async () => {

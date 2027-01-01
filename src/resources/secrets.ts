@@ -4,7 +4,9 @@ import { invalidArgument, pathSegments } from "../errors";
 export interface StoreOptions {
   target?: string;
   environment?: string;
+  /** @deprecated Pass keyProofV2. */
   keyProof?: string;
+  /** The v2 key proof (see encryption.deriveKeyProof), needed for client-managed projects. */
   keyProofV2?: string;
   noBackup?: boolean;
 }
@@ -104,7 +106,7 @@ export class Secrets {
       target: opts.target,
       environment: opts.environment,
       content,
-      key_proof: opts.keyProof,
+      ...(opts.keyProof ? { key_proof: opts.keyProof } : {}),
       key_proof_v2: opts.keyProofV2,
       no_backup: opts.noBackup || undefined,
     });

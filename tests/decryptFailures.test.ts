@@ -1,4 +1,11 @@
-import { decryptWithDataKey, decryptWithProjectKey, encryptWithDataKey, encryptWithProjectKey } from "../src/encryption";
+import {
+  decryptWithDataKey,
+  decryptWithLegacyProjectKey,
+  decryptWithProjectKey,
+  deriveDataKey,
+  encryptWithDataKey,
+  encryptWithProjectKey,
+} from "../src/encryption";
 
 const KEY = "my-secret-key";
 const dataKey = new Uint8Array(32).fill(7);
@@ -57,5 +64,21 @@ describe("decrypting bad input", () => {
     const cipher = await encryptWithDataKey("FOO=bar", dataKey);
 
     await expect(decryptWithDataKey(cipher, new Uint8Array(16))).rejects.toThrow("Data key must be 32 bytes");
+    await expect(decryptWithDataKey(cipher, new Uint8Array(33))).rejects.toThrow("Data key must be 32 bytes");
+    await expect(encryptWithDataKey("FOO=bar", new Uint8Array(16))).rejects.toThrow("Data key must be 32 bytes");
+    await expect(encryptWithDataKey("FOO=bar", new Uint8Array(33))).rejects.toThrow("Data key must be 32 bytes");
+  });
+
+  test("rejects an empty key", async () => {
+    const cipher = await encryptWithProjectKey("FOO=bar", KEY);
+
+    await expect(deriveDataKey("", "AAAAAAAAAAAAAAAAAAAAAA==", 1000)).rejects.toThrow("Encryption key must not be empty");
+    await expect(decryptWithLegacyProjectKey(cipher, "")).rejects.toThrow("Project key must not be empty");
+  });
+
+  test("decryptWithLegacyProjectKey reads data written with the padded project key", async () => {
+    const cipher = await encryptWithProjectKey("FOO=bar", KEY);
+
+    expect(await decryptWithLegacyProjectKey(cipher, KEY)).toBe("FOO=bar");
   });
 });
