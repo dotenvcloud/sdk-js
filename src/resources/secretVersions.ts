@@ -70,9 +70,12 @@ export class SecretVersions {
     return this.client.orgRequest("GET", `/secrets/versions${versionPath(versionId)}`);
   }
 
-  /** For client-managed old-key versions, pass content + both key proofs (see deriveKeyProofs). */
+  /**
+   * For client-managed old-key versions, pass content and keyProofV2 (see encryption.deriveKeyProof).
+   * keyProof is deprecated; pass undefined.
+   */
   async restore(versionId: number | string, content?: string, keyProof?: string, keyProofV2?: string): Promise<{ data: unknown }> {
-    const body = content != null ? { content, key_proof: keyProof, key_proof_v2: keyProofV2 } : undefined;
+    const body = content != null ? { content, ...(keyProof ? { key_proof: keyProof } : {}), key_proof_v2: keyProofV2 } : undefined;
     return this.client.orgRequest("POST", `/secrets/versions${versionPath(versionId)}/restore`, body);
   }
 

@@ -1,4 +1,5 @@
 import type { Client } from "../client";
+import { KEY_PROOF_PREFIX } from "../encryption";
 import { ApiError, pathSegments } from "../errors";
 import { camelize } from "./jsonApi";
 
@@ -101,10 +102,12 @@ export class EncryptionKeys {
     return this.client.orgRequest("POST", `${pathSegments({ project })}/secrets/re-encrypt-history/pending`, { limit });
   }
 
-  async submitReencrypted(project: string, versions: ReencryptedVersion[], keyProof: string, keyProofV2?: string): Promise<{ data: { updated: number; remaining: number } }> {
+  /** Pass keyProofV2 (see encryption.deriveKeyProof); a v2 proof passed as keyProof is sent as keyProofV2, any other keyProof is deprecated. */
+  async submitReencrypted(project: string, versions: ReencryptedVersion[], keyProof?: string, keyProofV2?: string): Promise<{ data: { updated: number; remaining: number } }> {
+    if (keyProofV2 === undefined && keyProof?.startsWith(KEY_PROOF_PREFIX)) [keyProof, keyProofV2] = [undefined, keyProof];
     return this.client.orgRequest("POST", `${pathSegments({ project })}/secrets/re-encrypt-history`, {
       versions,
-      key_proof: keyProof,
+      ...(keyProof ? { key_proof: keyProof } : {}),
       key_proof_v2: keyProofV2,
     });
   }

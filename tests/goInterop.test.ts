@@ -1,4 +1,4 @@
-import { decryptWithProjectKey, deriveLegacyKeyProof } from "../src/encryption";
+import { decryptWithLegacyProjectKey, decryptWithProjectKey, deriveLegacyKeyProof } from "../src/encryption";
 
 // Produced by the Go SDK: DeriveLegacyKeyProof(key, SALT, 1000) and EncryptWithProjectKey("FOO=bär", key).
 const SALT = "AAECAwQFBgcICQoLDA0ODw==";
@@ -14,5 +14,6 @@ describe("Go SDK interop", () => {
   test.each(GO)("legacy proof and project key for %s match Go", async (key, legacyProof, projectCiphertext) => {
     expect(await deriveLegacyKeyProof(key, SALT, 1000)).toBe(legacyProof);
     expect(await decryptWithProjectKey(projectCiphertext, key)).toBe("FOO=bär");
+    expect(await decryptWithLegacyProjectKey(projectCiphertext, key)).toBe("FOO=bär");
   });
 });

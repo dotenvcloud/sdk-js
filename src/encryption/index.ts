@@ -54,10 +54,11 @@ async function pbkdf2(passwordBytes: Uint8Array<ArrayBuffer>, salt: Uint8Array<A
   return new Uint8Array(bits);
 }
 
-const KEY_PROOF_PREFIX = "v2:";
+export const KEY_PROOF_PREFIX = "v2:";
 
-/** Both proof formats sent on writes: legacy verifies keys created before v2. */
+/** The key proof sent on writes. */
 export interface KeyProofs {
+  /** @deprecated The server accepts only `v2`; always empty. */
   legacy: string;
   v2: string;
 }
@@ -70,19 +71,23 @@ export async function deriveKeyProof(key: string, saltB64: string, iterations: n
   return KEY_PROOF_PREFIX + bytesToBase64(new Uint8Array(mac));
 }
 
-/** Pre-v2 proof format, still accepted for keys created before v2. */
+/**
+ * Pre-v2 proof format.
+ *
+ * @deprecated The server no longer accepts this format; use deriveKeyProof.
+ */
 export async function deriveLegacyKeyProof(key: string, saltB64: string, iterations: number): Promise<string> {
   const proof = await pbkdf2(padKey(key), base64ToBytes(saltB64), normalizeIterations(iterations));
   return bytesToBase64(proof);
 }
 
-/** Both proof formats for a write. */
+/**
+ * The v2 key proof in `v2`.
+ *
+ * @deprecated Use deriveKeyProof.
+ */
 export async function deriveKeyProofs(key: string, saltB64: string, iterations: number): Promise<KeyProofs> {
-  const [legacy, v2] = await Promise.all([
-    deriveLegacyKeyProof(key, saltB64, iterations),
-    deriveKeyProof(key, saltB64, iterations),
-  ]);
-  return { legacy, v2 };
+  return { legacy: "", v2: await deriveKeyProof(key, saltB64, iterations) };
 }
 
 const KEY_PROOF_SALT_BYTES = 16;
@@ -100,15 +105,15 @@ export async function generateKeyProof(key: string): Promise<GeneratedKeyProof> 
   return { salt, proof: await deriveKeyProof(key, salt, KEY_PROOF_ITERATIONS), iterations: KEY_PROOF_ITERATIONS };
 }
 
-/** Constant-time-ish check that a key matches a stored proof in either format. */
+/** Constant-time-ish check that a key matches a stored v2 proof; a proof in any other format never matches. */
 export async function verifyKeyProof(
   key: string,
   saltB64: string,
   iterations: number,
   expectedProofB64: string,
 ): Promise<boolean> {
-  const derive = expectedProofB64.startsWith(KEY_PROOF_PREFIX) ? deriveKeyProof : deriveLegacyKeyProof;
-  const got = await derive(key, saltB64, iterations);
+  if (!expectedProofB64.startsWith(KEY_PROOF_PREFIX)) return false;
+  const got = await deriveKeyProof(key, saltB64, iterations);
   if (got.length !== expectedProofB64.length) return false;
   let diff = 0;
   for (let i = 0; i < got.length; i++) diff |= got.charCodeAt(i) ^ expectedProofB64.charCodeAt(i);
@@ -119,6 +124,16 @@ export async function verifyKeyProof(
 export async function deriveDataKey(key: string, saltB64: string, iterations: number): Promise<Uint8Array<ArrayBuffer>> {
   if (key === "") throw new Error("Encryption key must not be empty");
   return pbkdf2(new TextEncoder().encode(key), base64ToBytes(saltB64), normalizeIterations(iterations));
+}
+
+/** AES-256-GCM encrypt under the data key derived from the key, the project's keyCheckSalt and keyCheckIterations. */
+export async function encryptWithKey(data: string, key: string, saltB64: string, iterations: number): Promise<string> {
+  return encryptWithDataKey(data, await deriveDataKey(key, saltB64, iterations));
+}
+
+/** AES-256-GCM decrypt data written by encryptWithKey. */
+export async function decryptWithKey(encryptedData: string, key: string, saltB64: string, iterations: number): Promise<string> {
+  return decryptWithDataKey(encryptedData, await deriveDataKey(key, saltB64, iterations));
 }
 
 /** AES-256-GCM encrypt with raw 32-byte key bytes. */
@@ -156,14 +171,31 @@ function toBufferSource(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
   return out;
 }
 
-/** AES-256-GCM encrypt with a project key string (padded to 32 bytes). */
+/**
+ * AES-256-GCM encrypt with a project key string (padded to 32 bytes).
+ *
+ * @deprecated Use encryptWithKey.
+ */
 export async function encryptWithProjectKey(data: string, key: string): Promise<string> {
   if (key === "") throw new Error("Project key must not be empty");
   return encryptWithDataKey(data, padKey(key));
 }
 
-/** AES-256-GCM decrypt with a project key string (padded to 32 bytes). */
-export async function decryptWithProjectKey(encryptedData: string, key: string): Promise<string> {
+/**
+ * AES-256-GCM decrypt data under a key without a salt, with the key string padded to 32 bytes.
+ *
+ * @deprecated Only for data under a key without a salt; use decryptWithKey.
+ */
+export async function decryptWithLegacyProjectKey(encryptedData: string, key: string): Promise<string> {
   if (key === "") throw new Error("Project key must not be empty");
   return decryptWithDataKey(encryptedData, padKey(key));
+}
+
+/**
+ * AES-256-GCM decrypt with a project key string (padded to 32 bytes).
+ *
+ * @deprecated Use decryptWithKey, or decryptWithLegacyProjectKey for data under a key without a salt.
+ */
+export async function decryptWithProjectKey(encryptedData: string, key: string): Promise<string> {
+  return decryptWithLegacyProjectKey(encryptedData, key);
 }
