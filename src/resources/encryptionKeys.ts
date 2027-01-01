@@ -55,7 +55,7 @@ export interface EncryptionKeyVersion {
   key_check_salt: string | null;
   key_check_iterations: number | null;
   is_active: boolean;
-  created_at: string;
+  created_at: string | null;
   rotated_at: string | null;
 }
 
@@ -64,12 +64,13 @@ export interface EncryptionKeyResource {
   type: "encryption-keys";
   id: string;
   attributes: {
-    managed: "server" | "client";
+    id: number;
     key?: string | null;
-    version: number;
-    key_check_salt?: string | null;
-    key_check_iterations?: number | null;
+    version: string;
+    is_active: boolean;
+    rotated_at: string | null;
     created_at: string;
+    updated_at: string;
   };
 }
 
@@ -77,7 +78,7 @@ export interface EncryptionKeyResource {
 export interface PendingReencryptVersion {
   id: number;
   content: string;
-  key_version: string;
+  key_version: string | null;
 }
 
 /** Encryption key descriptor, history and re-encryption. */
