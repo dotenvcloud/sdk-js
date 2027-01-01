@@ -3,6 +3,7 @@ export type { ClientOptions } from "./client";
 export {
   ApiError,
   ConflictError,
+  DecryptionError,
   ErrorCodes,
   ForbiddenError,
   NotFoundError,
@@ -21,6 +22,9 @@ export type {
   ClientKeyRotation,
   ClientKeyRotationInput,
   EncryptionKeyDescriptor,
+  EncryptionKeyResource,
+  EncryptionKeyVersion,
+  PendingReencryptVersion,
   ReencryptedVersion,
   RotatedSecret,
 } from "./resources/encryptionKeys";

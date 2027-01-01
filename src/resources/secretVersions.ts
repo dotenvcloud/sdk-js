@@ -56,7 +56,7 @@ function versionPath(versionId: number | string): string {
 export class SecretVersions {
   constructor(private readonly client: Client) {}
 
-  list(project: string, opts: VersionListOptions = {}): Promise<{ data: SecretVersionResource[]; meta: unknown }> {
+  list(project: string, opts: VersionListOptions = {}): Promise<{ data: SecretVersionResource[]; meta: { current_page: number; last_page: number; per_page: number; total: number } }> {
     return this.client.orgRequest("POST", "/secrets/versions", {
       project,
       target: opts.target,
@@ -74,7 +74,7 @@ export class SecretVersions {
    * For client-managed old-key versions, pass content and keyProofV2 (see encryption.deriveKeyProof).
    * keyProof is deprecated; pass undefined.
    */
-  async restore(versionId: number | string, content?: string, keyProof?: string, keyProofV2?: string): Promise<{ data: unknown }> {
+  async restore(versionId: number | string, content?: string, keyProof?: string, keyProofV2?: string): Promise<{ message?: string; data: { type: string; secret_id: number; restored_from: string } }> {
     const body = content != null ? { content, ...(keyProof ? { key_proof: keyProof } : {}), key_proof_v2: keyProofV2 } : undefined;
     return this.client.orgRequest("POST", `/secrets/versions${versionPath(versionId)}/restore`, body);
   }

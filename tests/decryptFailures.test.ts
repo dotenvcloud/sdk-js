@@ -6,6 +6,7 @@ import {
   encryptWithDataKey,
   encryptWithProjectKey,
 } from "../src/encryption";
+import { DecryptionError } from "../src";
 
 const KEY = "my-secret-key";
 const dataKey = new Uint8Array(32).fill(7);
@@ -31,33 +32,34 @@ describe("decrypting bad input", () => {
     const length = atob(cipher).length;
 
     await expect(decryptWithDataKey(tamper(cipher, (offset + length) % length), dataKey)).rejects.toMatchObject({
-      name: "OperationError",
+      name: "DecryptionError",
+      cause: { name: "OperationError" },
     });
   });
 
   test("rejects a different data key", async () => {
     const cipher = await encryptWithDataKey("FOO=bar", dataKey);
 
-    await expect(decryptWithDataKey(cipher, otherDataKey)).rejects.toMatchObject({ name: "OperationError" });
+    await expect(decryptWithDataKey(cipher, otherDataKey)).rejects.toMatchObject({ name: "DecryptionError", cause: { name: "OperationError" } });
   });
 
   test("rejects a different project key", async () => {
     const cipher = await encryptWithProjectKey("FOO=bar", KEY);
 
-    await expect(decryptWithProjectKey(cipher, "another-key")).rejects.toMatchObject({ name: "OperationError" });
+    await expect(decryptWithProjectKey(cipher, "another-key")).rejects.toMatchObject({ name: "DecryptionError", cause: { name: "OperationError" } });
   });
 
   test("rejects input shorter than IV and tag", async () => {
-    await expect(decryptWithDataKey(bytesOfLength(27), dataKey)).rejects.toThrow("Invalid encrypted data format");
-    await expect(decryptWithDataKey("", dataKey)).rejects.toThrow("Invalid encrypted data format");
+    await expect(decryptWithDataKey(bytesOfLength(27), dataKey)).rejects.toThrow(new DecryptionError("Invalid encrypted data format"));
+    await expect(decryptWithDataKey("", dataKey)).rejects.toBeInstanceOf(DecryptionError);
   });
 
   test("treats IV and tag with no ciphertext as a failed decryption", async () => {
-    await expect(decryptWithDataKey(bytesOfLength(28), dataKey)).rejects.toMatchObject({ name: "OperationError" });
+    await expect(decryptWithDataKey(bytesOfLength(28), dataKey)).rejects.toMatchObject({ name: "DecryptionError", cause: { name: "OperationError" } });
   });
 
   test("rejects input that is not base64", async () => {
-    await expect(decryptWithDataKey("not base64!", dataKey)).rejects.toMatchObject({ name: "InvalidCharacterError" });
+    await expect(decryptWithDataKey("not base64!", dataKey)).rejects.toMatchObject({ name: "DecryptionError", cause: { name: "InvalidCharacterError" } });
   });
 
   test("rejects a data key that is not 32 bytes", async () => {

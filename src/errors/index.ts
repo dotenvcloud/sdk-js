@@ -16,26 +16,88 @@ export class ApiError extends Error {
   }
 }
 
+/** A ciphertext that is not valid base64, is too short, or does not open under the key; `cause` holds the underlying error, if any. */
+export class DecryptionError extends Error {
+  constructor(
+    message: string,
+    public readonly cause?: unknown,
+  ) {
+    super(message);
+    this.name = "DecryptionError";
+  }
+}
+
 export const ErrorCodes = {
-  CLIENT_MANAGED_ENCRYPTION: "client_managed_encryption",
+  ALREADY_CANCELLING: "already_cancelling",
+  APP_DISABLED: "app_disabled",
+  CANCELLATION_FAILED: "cancellation_failed",
+  CARDS_NOT_SUPPORTED: "cards_not_supported",
+  CLIENT_MANAGED: "client_managed",
+  CONNECTION_GONE: "connection_gone",
+  CONNECTION_KEY: "connection_key",
+  CONTENT_REQUIRED_FOR_OLD_KEY: "content_required_for_old_key",
+  ENVIRONMENT_DELETE_FAILED: "environment_delete_failed",
+  ENVIRONMENT_UPDATE_FAILED: "environment_update_failed",
+  FUNDING_FAILED: "funding_failed",
+  INSUFFICIENT_PERMISSIONS: "insufficient_permissions",
+  INTERNAL_ERROR: "internal_error",
+  INVALID_AUTHENTICATION: "invalid_authentication",
   INVALID_PARAMETER_COMBINATION: "invalid_parameter_combination",
-  NO_ACTIVE_ENCRYPTION_KEY: "no_active_encryption_key",
+  INVALID_TOKEN: "invalid_token",
+  INVOICE_NOT_PAYABLE: "invoice_not_payable",
+  KEY_PROOF_CLIENT_OUTDATED: "key_proof_client_outdated",
   KEY_PROOF_MISMATCH: "key_proof_mismatch",
   KEY_PROOF_REQUIRED: "key_proof_required",
-  KEY_PROOF_CLIENT_OUTDATED: "key_proof_client_outdated",
-  KEY_VERSION_CONFLICT: "key_version_conflict",
-  CONTENT_REQUIRED_FOR_OLD_KEY: "content_required_for_old_key",
-  VERSION_PROTECTED: "version_protected",
+  KEY_ROTATION_FAILED: "key_rotation_failed",
+  LEGACY_ROUTE_SUNSET: "legacy_route_sunset",
+  LIMIT_EXCEEDED: "limit_exceeded",
+  METHOD_NOT_ALLOWED: "method_not_allowed",
+  NO_ACTIVE_ENCRYPTION_KEY: "no_active_encryption_key",
+  NO_ACTIVE_SUBSCRIPTION: "no_active_subscription",
+  NO_AUTHENTICATED_USER: "no_authenticated_user",
+  NO_PENDING_CHANGE: "no_pending_change",
+  NOT_CANCELLING: "not_cancelling",
+  NOT_FLAT: "not_flat",
+  NOT_FOUND: "not_found",
+  NOTE_NOT_ADDED: "note_not_added",
+  ORGANIZATION_CANCELLED: "organization_cancelled",
+  ORGANIZATION_LOCKED: "organization_locked",
+  ORGANIZATION_NOT_FOUND: "organization_not_found",
+  ORGANIZATION_SUSPENDED: "organization_suspended",
+  PAYMENT_METHOD_NOT_FOUND: "payment_method_not_found",
+  PAYMENT_METHOD_REJECTED: "payment_method_rejected",
+  PAYMENT_OVERDUE: "payment_overdue",
+  PAYMENT_REQUIRED: "payment_required",
+  PDF_UNAVAILABLE: "pdf_unavailable",
+  PLAN_CHANGE_NOT_ALLOWED: "plan_change_not_allowed",
+  PLAN_LIMIT_EXCEEDED: "plan_limit_exceeded",
+  PROJECT_CREATE_FAILED: "project_create_failed",
+  PROJECT_DELETE_FAILED: "project_delete_failed",
+  PROJECT_UPDATE_FAILED: "project_update_failed",
+  RATE_LIMIT_EXCEEDED: "rate_limit_exceeded",
+  RATE_LIMITED: "rate_limited",
+  ROTATION_IN_PROGRESS: "rotation_in_progress",
+  TARGET_DELETE_FAILED: "target_delete_failed",
+  TARGET_UPDATE_FAILED: "target_update_failed",
+  TOKEN_CREATOR_NOT_FOUND: "token_creator_not_found",
+  TOKEN_NOT_IN_ORGANIZATION: "token_not_in_organization",
+  TWO_FACTOR_REQUIRED: "two_factor_required",
+  UNAUTHENTICATED: "unauthenticated",
+  UNKNOWN_ERROR: "unknown_error",
+  UNSUPPORTED_API_VERSION: "unsupported_api_version",
+  USER_NOT_IN_ORGANIZATION: "user_not_in_organization",
+  VALIDATION_FAILED: "validation_failed",
   /** Version is outside the organization plan's history retention window. */
   VERSION_LOCKED: "version_locked",
-  PLAN_LIMIT_EXCEEDED: "plan_limit_exceeded",
-  PAYMENT_OVERDUE: "payment_overdue",
-  INSUFFICIENT_PERMISSIONS: "insufficient_permissions",
-  NOT_FOUND: "not_found",
+  VERSION_PROTECTED: "version_protected",
   ORGANIZATION_REQUIRED: "organization_required",
   INVALID_ARGUMENT: "invalid_argument",
   REQUEST_FAILED: "request_failed",
   INVALID_RESPONSE: "invalid_response",
+  /** @deprecated The API no longer sends this code. */
+  CLIENT_MANAGED_ENCRYPTION: "client_managed_encryption",
+  /** @deprecated The API no longer sends this code. */
+  KEY_VERSION_CONFLICT: "key_version_conflict",
 } as const;
 
 /** The organization is over a plan limit or its metered API allowance (402); `details` holds the server's other fields, such as usage. */

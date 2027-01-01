@@ -7,6 +7,8 @@
  *  - key proof: "v2:" + base64(HMAC-SHA256(dataKey, "dotenv:key-proof:v2")).
  */
 
+import { DecryptionError } from "../errors";
+
 export const KEY_PROOF_ITERATIONS = 600000;
 
 const webCrypto = (): Crypto => {
@@ -153,15 +155,29 @@ export async function encryptWithDataKey(data: string, keyBytes: Uint8Array): Pr
 /** AES-256-GCM decrypt with raw 32-byte key bytes. */
 export async function decryptWithDataKey(encryptedData: string, keyBytes: Uint8Array): Promise<string> {
   if (keyBytes.length !== 32) throw new Error("Data key must be 32 bytes");
-  const data = base64ToBytes(encryptedData);
-  if (data.length < 12 + 16) throw new Error("Invalid encrypted data format");
+  let data: Uint8Array<ArrayBuffer>;
+  try {
+    data = base64ToBytes(encryptedData);
+  } catch (error) {
+    throw decryptionFailed(error);
+  }
+  if (data.length < 12 + 16) throw new DecryptionError("Invalid encrypted data format");
   // slice (not subarray): fresh ArrayBuffer-backed copies satisfy WebCrypto's
   // BufferSource types under TS 5.9's ArrayBuffer/SharedArrayBuffer split.
   const iv = data.slice(0, 12);
   const ct = data.slice(12);
   const key = await subtle().importKey("raw", toBufferSource(keyBytes), { name: "AES-GCM" }, false, ["decrypt"]);
-  const plain = await subtle().decrypt({ name: "AES-GCM", iv }, key, ct);
+  let plain: ArrayBuffer;
+  try {
+    plain = await subtle().decrypt({ name: "AES-GCM", iv }, key, ct);
+  } catch (error) {
+    throw decryptionFailed(error);
+  }
   return new TextDecoder().decode(plain);
+}
+
+function decryptionFailed(error: unknown): DecryptionError {
+  return new DecryptionError(error instanceof Error ? error.message : String(error), error);
 }
 
 /** Copy arbitrary Uint8Array views into a fresh ArrayBuffer-backed array. */
